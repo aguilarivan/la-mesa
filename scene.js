@@ -1,6 +1,7 @@
 import * as T from './three.module.js';
 import {stage} from './app.js';
 import {roster} from './characters.js';
+import {venues} from './venues.js';
 
 const mount = document.getElementById('scene-art');
 let renderer;
@@ -49,29 +50,120 @@ if (renderer) {
     const lamp = new T.DirectionalLight(color,intensity);
     lamp.position.set(x,y,z);
     world.add(lamp);
+    return lamp;
   }
-  world.add(new T.HemisphereLight(0xffe5cb,0x6f5145,2.0));
-  light(-4,6,4,0xffc485,2.4);
+  const ambient = new T.HemisphereLight(0xffe5cb,0x6f5145,2.0);
+  world.add(ambient);
+  const key = light(-4,6,4,0xffc485,2.4);
   light(5,4,1,0x8dacce,.86);
-  light(0,5,-3,0xf6af61,1.4);
-
-  box(world,0x38261e,0,2,-3.2,19,8,.25);
-  box(world,0x241a17,0,-.1,0,22,.2,18);
-  for (let i=-5;i<=5;i++) {
-    box(world,0x211916,i*1.72,2,-3.04,1.57,5.4,.12);
-    box(world,0x4f3625,i*1.72,2,-2.96,1.35,5.15,.065);
-    box(world,0x2c241b,i*1.72,2,-2.9,1.22,5,.07);
+  const rim = light(0,5,-3,0xf6af61,1.4);
+  const sky = color=>new T.MeshBasicMaterial({color});
+  const lamp = (room,x,y,color)=>ball(room,sky(color),x,y,-2.61,.075,.19,.085);
+  const sphere = (room,color,x,y,z,r)=>ball(room,color,x,y,z,r,r,r);
+  function chalkboard(room) {
+    box(room,0x4c4938,0,2.72,-2.91,6.5,2.15,.16);
+    const board = document.createElement('canvas');
+    board.width = 768;
+    board.height = 256;
+    const context = board.getContext('2d');
+    context.fillStyle = '#21483f';
+    context.fillRect(0,0,768,256);
+    context.strokeStyle = '#bdd4af';
+    context.lineWidth = 3;
+    context.beginPath(); context.moveTo(65,32); context.lineTo(65,209); context.lineTo(333,209);
+    context.moveTo(65,186); context.bezierCurveTo(144,195,166,16,309,68); context.stroke();
+    context.fillStyle = '#d9ddba';
+    context.font = '37px Georgia';
+    context.fillText('F = m · a',415,110);
+    context.fillText('Σ M = 0',441,173);
+    const graphic = new T.CanvasTexture(board);
+    graphic.colorSpace = T.SRGBColorSpace;
+    box(room,new T.MeshBasicMaterial({map:graphic}),0,2.74,-2.80,6.25,1.91,.026);
+    for (const x of [-2.47,2.47]) box(room,sky(0xfff4d6),x,4.08,-2.73,2.14,.083,.16);
   }
-  for (const y of [.52,1,3.88]) box(world,0x59402a,0,y,-2.82,18,.075,.19);
-
-  const golden = new T.MeshStandardMaterial({color:0xffce83,emissive:0xff982c,emissiveIntensity:1.7});
-  for (const x of [-3.5,3.5]) {
-    box(world,0x533a23,x,3.03,-2.67,.28,.55,.1);
-    ball(world,golden,x,3.18,-2.49,.11,.23,.12);
-    const glow = new T.PointLight(0xff8b36,12,5);
-    glow.position.set(x,3.18,-2.15);
-    world.add(glow);
+  function library(room) {
+    for (const x of [-3.38,0,3.38]) {
+      box(room,0x291915,x,2.53,-2.86,3.19,4,.17);
+      for (const y of [1.07,1.84,2.61,3.38,4.15]) {
+        box(room,0x6b3c26,x,y,-2.68,3.18,.095,.35);
+        for (let j=0;j<10;j++) {
+          const h = .28+((j*13)%7)*.052;
+          const tone = [0x6d2632,0x496052,0x655932,0x503e5d,0x304858][j%5];
+          box(room,tone,x-1.39+j*.3,y+.05+h*.5,-2.65,.19,h,.12);
+          box(room,0xa68552,x-1.39+j*.3,y+.14,-2.574,.16,.012,.02);
+        }
+      }
+    }
+    for (const x of [-1.69,1.69]) lamp(room,x,3.05,0xffc676);
   }
+  function magic(room) {
+    const arch = new T.Shape();
+    arch.moveTo(-.72,-1.24); arch.lineTo(.72,-1.24); arch.lineTo(.72,.38);
+    arch.quadraticCurveTo(.68,.83,0,1.39);
+    arch.quadraticCurveTo(-.68,.83,-.72,.38);
+    arch.closePath();
+    const windowShape = new T.ShapeGeometry(arch);
+    for (const [i,x] of [-2.55,0,2.55].entries()) {
+      shape(room,windowShape,sky(0x615c84),x,2.7,-2.74,1.16,1.19,1);
+      const glass = [0x686dd6,0xaf6ba9,0x5d98ca][i];
+      shape(room,windowShape,sky(glass),x,2.7,-2.71,1,1,1);
+      box(room,0x3c3153,x,2.52,-2.66,.078,2.03,.05);
+      box(room,0x3c3153,x,2.66,-2.66,1.41,.075,.05);
+      sphere(room,sky(0xe8c38f),x,3.22,-2.65,.22);
+    }
+    for (const x of [-3.55,-1.25,1.25,3.55]) {
+      const y = 3.36+Math.cos(x)*.3;
+      shape(room,cylinder,0xf4d5a0,x,y,-1.75,.058,.28,.058);
+      ball(room,sky(0xffc577),x,y+.205,-1.75,.037,.076,.031);
+    }
+  }
+  function porthole(room,underwater) {
+    const background = sky(underwater ? 0x124b58 : 0x0a1026);
+    const disk = new T.CircleGeometry(1,72);
+    const rimGeo = new T.RingGeometry(.904,1.025,72);
+    shape(room,disk,background,0,2.88,-2.87,3.92,1.74,1);
+    if (underwater) {
+      for (let i=0;i<9;i++) {
+        const x = -2.96+i*.71;
+        const y = 2.78+.54*Math.sin(i*1.54);
+        ball(room,sky(i%3 ? 0x42a19f : 0x79c0a7),x,y,-2.73,.17,.067,.013);
+        const tail = box(room,sky(0x31958d),x-.18,y,-2.72,.082,.08,.014);
+        tail.rotation.z = Math.PI*.25;
+        sphere(room,sky(0x75bcc0),x+.32,y+.36,-2.72,.032);
+      }
+    } else {
+      for (let i=0;i<52;i++) {
+        const x = Math.sin(i*37)*3.31, y = Math.cos(i*53)*1.39;
+        if ((x/3.7)**2+(y/1.48)**2 < 1) sphere(room,sky(i%5 ? 0x8eafdc : 0xf0e6cd),x,y+2.87,-2.79,i%5 ? .014 : .025);
+      }
+      ball(room,sky(0x6279b9),1.26,2.96,-2.73,.92,.92,.026);
+      const ring = shape(room,new T.RingGeometry(.86,1.17,60),sky(0xbcb1d9),1.27,2.94,-2.69,1.22,.23,1);
+      ring.rotation.z = -.32;
+    }
+    shape(room,rimGeo,underwater ? 0x86784b : 0x899fb8,0,2.88,-2.57,4.01,1.79,1);
+    for (const x of [-4.18,4.18]) lamp(room,x,2.82,underwater ? 0x7df7d6 : 0x9acdff);
+  }
+  function diner(room) {
+    for (let row=0;row<4;row++) for (let col=0;col<19;col++) {
+      box(room,(row+col)%2 ? 0xd0bca3 : 0x7d3d36,(col-9)*.43,.73+row*.43,-2.78,.405,.405,.076);
+    }
+    for (const x of [-2.6,0,2.6]) {
+      box(room,0x553228,x,2.92,-2.76,1.17,1.32,.16);
+      box(room,[0x80756b,0x3c5c53,0x9c6951][Math.round(x/2.6)+1],x,2.92,-2.66,1,1.16,.025);
+      box(room,0xebd3ab,x,2.65,-2.63,.55,.082,.025);
+      lamp(room,x,4.03,0xffc474);
+    }
+  }
+  const roomBuilders = [chalkboard,library,magic,r=>porthole(r,false),r=>porthole(r,true),diner];
+  const rooms = venues.map((venue,i)=>{
+    const room = new T.Group();
+    box(room,venue.wall,0,2,-3.23,19,8,.25);
+    box(room,0x241a17,0,-.1,0,22,.2,18);
+    box(room,0x302727,0,.43,-2.99,18,.08,.16);
+    roomBuilders[i](room);
+    return room;
+  });
+  let currentVenue = -1;
 
   const surface = document.createElement('canvas');
   surface.width = 512;
@@ -90,9 +182,25 @@ if (renderer) {
   const texture = new T.CanvasTexture(surface);
   texture.colorSpace = T.SRGBColorSpace;
   const wood = new T.MeshStandardMaterial({map:texture,roughness:.59});
-  box(world,0x42261d,0,1.08,1.08,10,.3,3.35);
-  box(world,wood,0,1.25,1.08,10,.14,3.4);
-  box(world,0x5a3221,0,1.17,2.8,10,.12,.09);
+  const counter = box(world,0x42261d,0,1.08,1.08,10,.3,3.35);
+  const tabletop = box(world,wood,0,1.25,1.08,10,.14,3.4);
+  const edge = box(world,0x5a3221,0,1.17,2.8,10,.12,.09);
+  const cloth = document.createElement('canvas');
+  cloth.width = cloth.height = 96;
+  const brush = cloth.getContext('2d');
+  brush.fillStyle = '#dfc1a6'; brush.fillRect(0,0,96,96);
+  brush.fillStyle = '#8e2c32a8'; brush.fillRect(0,0,48,96); brush.fillRect(0,0,96,48);
+  const checks = new T.CanvasTexture(cloth);
+  checks.colorSpace = T.SRGBColorSpace;
+  checks.wrapS = checks.wrapT = T.RepeatWrapping;
+  checks.repeat.set(12,5);
+  const checkered = new T.MeshStandardMaterial({map:checks});
+  const seatPositions = [0,-2.34,2.34];
+  for (const x of seatPositions) {
+    box(world,0x392a27,x,1.53,-.89,.92,1.43,.17);
+    box(world,0x6b4d33,x,2.25,-.89,.99,.12,.21);
+  }
+  const tableColors = [0x64584a,0x42261d,0x4e3b5d,0x4c6579,0x3a625e,0x703235];
 
   for (const x of [-2.34,0,2.34]) {
     const paper = box(world,0xbfb091,x+.18,1.328,.93,.62,.014,.49);
@@ -129,8 +237,6 @@ if (renderer) {
     const isAlien = ch.style === 'alien';
     const isClown = ch.style === 'clown';
     const height = isKid ? .72 : isLola ? .90 : 1;
-    box(root,0x432825,0,1.52,-.37,.92,1.49,.16);
-    box(root,0x6e4530,0,2.26,-.37,.99,.13,.22);
     const jacket = ch.cloth;
     ball(body,jacket,0,.32,0,.55,.53,.31);
     const shirt = [0x211924,0xb8a486,0x321c29,0x314e65,0x252635,0x2f2222,0xcd902c,0x654979,0x4e1e32][index];
@@ -300,14 +406,26 @@ if (renderer) {
   function frame(now) {
     if (!mount.clientWidth) return;
     const t = now/1000;
+    if (currentVenue !== stage.venue) {
+      if (currentVenue >= 0) world.remove(rooms[currentVenue]);
+      currentVenue = stage.venue;
+      const venue = venues[currentVenue];
+      world.add(rooms[currentVenue]);
+      world.background.setHex(venue.wall);
+      world.fog.color.setHex(venue.wall);
+      key.color.setHex(venue.light);
+      rim.color.setHex(venue.light);
+      counter.material = edge.material = material(tableColors[currentVenue]);
+      tabletop.material = currentVenue === 5 ? checkered : [3,4].includes(currentVenue) ? material(tableColors[currentVenue]) : wood;
+    }
     const currentSeats = stage.seats.join(',');
     if (currentSeats !== previousSeats) {
       models.forEach(({root})=>world.remove(root));
       stage.seats.forEach((id,i)=>{
         const {root} = models[id];
-        const offset = i-(stage.seats.length-1)/2;
-        root.position.set(offset*2.34,0,-.52);
-        root.rotation.y = -offset*.13;
+        const x = seatPositions[i];
+        root.position.set(x,0,-.52);
+        root.rotation.y = -x*.056;
         world.add(root);
       });
       previousSeats = currentSeats;
@@ -337,7 +455,7 @@ if (renderer) {
       const blink = !reduce.matches && (t+i*1.9)%5.1 < .11;
       eyes.forEach(eye=>{ eye.scale.y = blink ? .12 : 1; });
       arms[0].rotation.x = -gesture*.33;
-      arms[1].rotation.x = -.08-gesture*(ch.type === 'Hijo de puta' ? .75 : .47);
+      arms[1].rotation.x = -.08-gesture*(ch.type === 'Hija de puta' ? .75 : .47);
       arms[1].rotation.z = gesture*.19;
     });
     renderer.render(world,camera);
@@ -346,8 +464,7 @@ if (renderer) {
     const width = mount.clientWidth, height = mount.clientHeight;
     if (!width || !height) return;
     const aspect = width/height;
-    const minimum = stage.seats.length === 1 ? 3.05 : stage.seats.length === 2 ? 3.5 : 4.19;
-    const span = Math.max(minimum,2.26*aspect);
+    const span = Math.max(3.5,1.86*aspect);
     camera.left = -span;
     camera.right = span;
     camera.top = span/aspect;

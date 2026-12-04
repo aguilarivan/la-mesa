@@ -13,7 +13,7 @@ npm ci
 npm start
 ```
 
-Abrí [La Mesa en localhost](http://127.0.0.1:4173), elegí uno a tres rivales y tocá **Usar ejemplo**. **Practicar por texto** funciona sin cuenta ni clave de API. La demo repregunta a partir de tus respuestas con reglas simples.
+Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí uno a tres rivales y elegí un escenario. La mesa 3D muestra tus elecciones a medida que las hacés. **Practicar por texto** funciona sin cuenta ni clave de API. La demo repregunta a partir de tus respuestas con reglas simples.
 
 ## Voz en vivo e IA optativa
 

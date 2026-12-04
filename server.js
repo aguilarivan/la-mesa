@@ -7,7 +7,7 @@ import { createRealtimeCall } from './realtime.js';
 const files = new Map([
   ['/', ['index.html','text/html']], ['/style.css',['style.css','text/css']],
   ['/app.js',['app.js','text/javascript']], ['/characters.js',['characters.js','text/javascript']],
-  ['/live-call.js',['live-call.js','text/javascript']], ['/scene.js',['scene.js','text/javascript']],
+  ['/live-call.js',['live-call.js','text/javascript']], ['/venues.js',['venues.js','text/javascript']], ['/scene.js',['scene.js','text/javascript']],
   ['/mesa.webp',['mesa.webp','image/webp']], ['/plantel.webp',['plantel.webp','image/webp']],
   ['/plantel-raros.webp',['plantel-raros.webp','image/webp']],
   ['/three.module.js',['node_modules/three/build/three.module.js','text/javascript']],

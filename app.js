@@ -1,7 +1,8 @@
 import { roster } from './characters.js';
 import { LiveCall } from './live-call.js';
+import { venues } from './venues.js';
 
-export const stage = { seats:[], active:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
+export const stage = { seats:[], venue:0, active:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [];
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
@@ -26,6 +27,7 @@ function extract(text) {
 }
 let turn = 0, questions = [], answers = [], sources = [], voice = true, utterance, timer, mic, uploadVersion = 0;
 let aiAvailable = false, aiFailed = false, busy = false;
+let loadingMaterial = false, setupStep = 'material';
 const modeReady = fetch('/ai/status')
   .then(response=>response.json())
   .then(status=>{ aiAvailable = status.enabled === true; })
@@ -35,7 +37,8 @@ function updateMode() {
   $('start-live').disabled = !aiAvailable;
   $('voice-help').hidden = aiAvailable;
   $('text-mode-option').hidden = !aiAvailable;
-  $('live-availability').textContent = aiAvailable ? 'Al entrar, OpenAI recibe tus apuntes y el audio del micrófono.' : 'La voz en vivo requiere configurar OpenAI en el servidor.';
+  $('live-availability').hidden = !aiAvailable;
+  $('live-availability').textContent = 'La voz en vivo envía apuntes y audio a OpenAI.';
   $('ai-mode').textContent = aiFailed ? 'REPREGUNTAS LOCALES · IA SIN CONEXIÓN' : aiAvailable ? 'IA CONECTADA AL ORAL' : 'REPREGUNTAS LOCALES · DEMO';
 }
 function setBusy(value,message = '') {
@@ -59,34 +62,26 @@ function button(body,label,selected,handler) {
   return element;
 }
 function renderCast() {
-  $('cast').style.setProperty('--rivals',Math.max(1,stage.seats.length));
-  $('cast').dataset.count = stage.seats.length;
-  $('cast').replaceChildren(...stage.seats.map((id,i)=>{
+  $('cast').style.setProperty('--rivals','3');
+  $('cast').dataset.count = 3;
+  $('cast').replaceChildren(...[1,0,2].map(i=>{
+    const id = stage.seats[i];
     const card = node('div');
     card.classList.toggle('active',i === stage.active);
-    card.append(node('strong',roster[id].name),node('small',roster[id].type));
+    card.classList.toggle('empty-seat',id === undefined);
+    if (id === undefined) card.append(node('small','Silla libre'));
+    else card.append(node('strong',roster[id].name),node('small',roster[id].type));
     return card;
   }));
 }
+function describeRival(id) {
+  const rival = roster[id];
+  $('rival-name').textContent = rival.name+' · '+rival.type;
+  $('rival-detail').textContent = rival.description;
+}
 function renderRoster() {
-  $('selection-count').textContent = stage.seats.length + ' de 3 elegidos';
-  $('profiles').replaceChildren(...Array.from({length:3},(_,i)=>{
-    const id = stage.seats[i];
-    const row = node('div');
-    row.className = 'lineup-row';
-    const initial = node('span',String(i+1));
-    initial.className = 'initial';
-    row.append(initial,node('strong',id === undefined ? 'Silla libre' : roster[id].name));
-    if (id !== undefined) {
-      const remove = node('button','Quitar');
-      remove.type = 'button';
-      remove.className = 'text-button';
-      remove.setAttribute('aria-label','Quitar a '+roster[id].name);
-      remove.onclick = ()=>toggleRival(id);
-      row.append(remove);
-    }
-    return row;
-  }));
+  $('selection-count').textContent = stage.seats.length + ' de 3';
+  $('to-venue').disabled = !stage.seats.length;
   $('roster').replaceChildren(...roster.map((ch,id)=>{
     const position = stage.seats.indexOf(id);
     const portrait = node('span');
@@ -106,36 +101,86 @@ function renderRoster() {
     bio.append(node('strong',ch.name),node('span',ch.type),node('small',ch.description));
     const choice = button([portrait,bio],ch.name,position >= 0,()=>toggleRival(id));
     choice.setAttribute('aria-description',ch.description);
-    const describe = ()=>{ $('rival-detail').textContent = ch.name+' · '+ch.description; };
+    const describe = ()=>describeRival(id);
     choice.onfocus = describe;
     choice.onpointerenter = describe;
     return choice;
   }));
 }
 function toggleRival(id) {
+  describeRival(id);
   const position = stage.seats.indexOf(id);
   if (position >= 0) stage.seats.splice(position,1);
   else if (stage.seats.length < 3) stage.seats.push(id);
   else {
-    $('setup-status').textContent = 'Ya hay tres. Quitá uno para elegir otro.';
+    $('selection-count').textContent = 'Mesa llena';
     return;
   }
-  $('setup-status').textContent = '';
   renderRoster();
+  renderCast();
   $('roster').children[id].focus({preventScroll:true});
 }
+const stepText = {
+  material:['Cargá tus apuntes','Subí el material que querés practicar o arrancá con el ejemplo.'],
+  rivals:['Elegí a tus rivales','Podés sentar hasta tres. Tocá un retrato para ver cómo pregunta.'],
+  venue:['Elegí el escenario','Cambiá de sala y mirá cómo queda tu mesa antes de rendir.']
+};
+function roomLabel() {
+  $('round-label').textContent = venues[stage.venue].name;
+}
+function titleText(title,subtitle) {
+  $('title').replaceChildren(document.createTextNode(title),node('span','.'));
+  $('intro').textContent = subtitle;
+}
+function setStep(name,{focus=true}={}) {
+  setupStep = name;
+  $('layout').dataset.setup = name;
+  $('setup').hidden = name !== 'material';
+  $('selection').hidden = name !== 'rivals';
+  $('venue-panel').hidden = name !== 'venue';
+  titleText(...stepText[name]);
+  roomLabel();
+  $('scene-caption').textContent = name === 'rivals' ? 'Los rivales se suman a medida que los elegís.' : 'Vista previa desde tu silla.';
+  const active = Object.keys(stepText).indexOf(setupStep);
+  $('setup-steps').querySelectorAll('button').forEach((control,i)=>{
+    control.disabled = i > active;
+    if (i === active) control.setAttribute('aria-current','step');
+    else control.removeAttribute('aria-current');
+  });
+  if (focus) $('title').focus({preventScroll:true});
+}
+function renderVenues() {
+  const chosen = venues[stage.venue];
+  $('venues').replaceChildren(...venues.map((venue,i)=>{
+    const item = button([node('strong',venue.name)],venue.name,i===stage.venue,()=>{
+      stage.venue = i;
+      renderVenues();
+      roomLabel();
+      $('venues').children[i].focus({preventScroll:true});
+    });
+    item.style.setProperty('--venue-color',venue.color);
+    item.setAttribute('aria-description',venue.description);
+    return item;
+  }));
+  $('venue-detail').textContent = chosen.description;
+  $('scene').style.setProperty('--venue-color',chosen.color);
+  $('scene').dataset.venue = chosen.id;
+}
 function show(name,title,subtitle,status) {
-  for (const id of ['setup','exam','live','results']) {
+  for (const id of ['exam','live','results']) {
     $(id).hidden = id !== name;
     $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && name === 'live'));
   }
+  $('step-setup').classList.toggle('current',name==='setup');
   $('layout').dataset.stage = name;
-  if (name === 'setup') $('layout').dataset.setup = 'roster';
-  $('selection').hidden = name !== 'setup';
-  $('scene').hidden = name === 'setup';
-  $('title').replaceChildren(document.createTextNode(title),node('span','.'));
-  $('intro').textContent = subtitle;
+  $('setup-steps').hidden = name !== 'setup';
   $('scene-status').textContent = status;
+  if (name === 'setup') setStep('material',{focus:false});
+  else {
+    for (const id of ['setup','selection','venue-panel']) $(id).hidden = true;
+    titleText(title,subtitle);
+  }
+  renderCast();
 }
 function stopSpeech() {
   clearTimeout(timer);
@@ -230,13 +275,16 @@ function renderReview() {
 }
 $('review-prev').onclick = ()=>{ reviewIndex--; renderReview(); };
 $('review-next').onclick = ()=>{ reviewIndex++; renderReview(); };
-$('to-material').onclick = ()=>{
-  $('layout').dataset.setup = 'material';
-  $('to-roster').focus({preventScroll:true});
+$('setup-steps').querySelectorAll('button').forEach(control=>{
+  control.onclick = ()=>setStep(control.dataset.go);
+});
+$('to-rivals').onclick = ()=>{
+  if (!loadingMaterial && checkNotes()) setStep('rivals');
 };
-$('to-roster').onclick = ()=>{
-  $('layout').dataset.setup = 'roster';
-  $('to-material').focus({preventScroll:true});
+$('back-material').onclick = ()=>setStep('material');
+$('back-rivals').onclick = ()=>setStep('rivals');
+$('to-venue').onclick = ()=>{
+  if (stage.seats.length) setStep('venue');
 };
 $('voice-help').onclick = ()=>$('voice-dialog').showModal();
 function relatedNotes(source,answer = '') {
@@ -331,12 +379,14 @@ function setMaterial(value,label) {
 }
 $('sample').onclick = ()=>{
   uploadVersion++;
-  $('start').disabled = false;
+  loadingMaterial = false;
+  $('to-rivals').disabled = false;
   setMaterial(example,'Ejemplo · Memoria y aprendizaje');
 };
 $('material').oninput = ()=>{
   uploadVersion++;
-  $('start').disabled = false;
+  loadingMaterial = false;
+  $('to-rivals').disabled = false;
   $('file-label').textContent = 'Cargá tus apuntes';
   $('setup-status').textContent = '';
 };
@@ -346,7 +396,8 @@ $('file').onchange = async()=>{
   $('file').value = '';
   if (!file) return;
   const version = ++uploadVersion;
-  $('start').disabled = true;
+  loadingMaterial = true;
+  $('to-rivals').disabled = true;
   $('setup-status').textContent = 'Leyendo material…';
   try {
     if (file.size > 10_000_000) throw Error('El archivo supera los 10 MB.');
@@ -362,17 +413,27 @@ $('file').onchange = async()=>{
   } catch (error) {
     if (version === uploadVersion) $('setup-status').textContent = error.message;
   } finally {
-    if (version === uploadVersion) $('start').disabled = false;
+    if (version === uploadVersion) {
+      loadingMaterial = false;
+      $('to-rivals').disabled = false;
+    }
   }
 };
-function prepareNotes() {
-  if (!stage.seats.length) {
-    $('setup-status').textContent = 'Elegí al menos un rival.';
-    return false;
-  }
+function checkNotes() {
   sources = extract($('material').value);
   if (!sources.length) {
     $('setup-status').textContent = 'Agregá material con contenido o probá el ejemplo.';
+    return false;
+  }
+  return true;
+}
+function prepareNotes() {
+  if (!checkNotes()) {
+    setStep('material');
+    return false;
+  }
+  if (!stage.seats.length) {
+    setStep('rivals');
     return false;
   }
   return true;
@@ -496,9 +557,7 @@ $('start').onclick = async()=>{
   $('title').focus({preventScroll:true});
 };
 $('restart').onclick = ()=>{
-  show('setup','Elegí a tus rivales','Armá una mesa de hasta tres personas y practicá tu examen oral.','SALA DE EXAMEN');
-  $('round-label').textContent = 'VISTA DESDE TU SILLA';
-  $('scene-caption').textContent = 'Tu lugar está del otro lado de la mesa.';
+  show('setup','','','VISTA PREVIA');
   $('title').focus({preventScroll:true});
 };
 $('sound').onclick = ()=>{
@@ -553,4 +612,5 @@ $('pass').onclick = ()=>submit(true);
 $('send').onclick = ()=>submit(false);
 $('finish').onclick = finish;
 renderRoster();
-renderCast();
+renderVenues();
+show('setup','','','VISTA PREVIA');

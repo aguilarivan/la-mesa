@@ -18,36 +18,54 @@
 <main>
   <div class="intro">
     <p class="eyebrow" id="eyebrow">PRÁCTICA DE EXAMEN ORAL</p>
-    <h1 id="title">Elegí a tus rivales<span>.</span></h1>
-    <p id="intro">Armá una mesa de hasta tres personas y practicá tu examen oral.</p>
+    <h1 id="title">Cargá tus apuntes<span>.</span></h1>
+    <p id="intro">Subí el material que querés practicar o arrancá con el ejemplo.</p>
   </div>
-  <div class="layout" id="layout" data-stage="setup">
-    <section class="selection" id="selection" aria-label="Selección de rivales">
-      <div id="roster" class="roster" aria-label="Plantel de examinadores"></div>
-      <div class="roster-detail"><p id="rival-detail">Tocá un rival para sumarlo a la mesa.</p><button id="to-material" class="primary compact-nav" type="button">Ver apuntes</button></div>
-    </section>
-    <section class="scene" id="scene" hidden aria-label="Vista de la mesa de examen">
+  <ol id="setup-steps" class="setup-steps" aria-label="Pasos de preparación">
+    <li><button type="button" aria-current="step" data-go="material">1 · Apuntes</button></li>
+    <li><button type="button" data-go="rivals" disabled>2 · Rivales</button></li>
+    <li><button type="button" data-go="venue" disabled>3 · Escenario</button></li>
+  </ol>
+  <div class="layout" id="layout" data-stage="setup" data-setup="material">
+    <section class="scene" id="scene" aria-label="Vista de la mesa de examen">
       <div class="scene-art" id="scene-art"></div>
       <div class="scene-top"><span><b></b> <span id="scene-status">SALA DE EXAMEN</span></span><span id="round-label">VISTA DESDE TU SILLA</span></div>
       <div class="cast" id="cast"></div>
       <div class="scene-caption" id="scene-caption">Tu lugar está del otro lado de la mesa.</div>
     </section>
     <section class="panel" id="setup">
-      <button id="to-roster" class="text-button compact-nav" type="button">Volver al plantel</button>
-      <h2>Tu mesa examinadora</h2>
-      <p class="roster-help" id="selection-count" aria-live="polite">0 de 3 elegidos</p>
-      <div id="profiles" class="profiles"></div>
-      <hr>
       <div class="material-title"><h2>Material de estudio</h2><button type="button" class="text-button" id="sample">Usar ejemplo</button></div>
       <input type="file" id="file" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden>
       <button type="button" class="upload" id="upload"><span aria-hidden="true">↥</span><span><strong id="file-label">Cargá tus apuntes</strong><small>PDF, TXT o MD · hasta 10 MB</small></span></button>
       <label class="paste-label" for="material">O pegá el texto</label>
       <textarea id="material" placeholder="Pegá acá tus apuntes…" rows="2" maxlength="200000"></textarea>
       <p class="status" id="setup-status" role="status"></p>
+      <button id="to-rivals" class="primary" type="button">Elegir rivales</button>
+    </section>
+    <section class="selection panel" id="selection" aria-label="Selección de rivales" hidden>
+      <div id="roster" class="roster" aria-label="Plantel de examinadores"></div>
+      <div class="roster-detail">
+        <strong id="rival-name">Personalidad</strong>
+        <p id="rival-detail">Tocá un retrato para ver cómo pregunta y sumarlo a la mesa.</p>
+      </div>
+      <div class="wizard-nav">
+        <button id="back-material" class="secondary" type="button">Volver</button>
+        <span id="selection-count" role="status">0 de 3</span>
+        <button id="to-venue" class="primary" type="button" disabled>Elegir escenario</button>
+      </div>
+    </section>
+    <section class="panel venue-panel" id="venue-panel" hidden aria-label="Selección de escenario">
+      <div id="venues" class="venues" aria-label="Escenarios disponibles"></div>
+      <p id="venue-detail" class="venue-detail"></p>
+      <div class="wizard-nav">
+        <button id="back-rivals" class="secondary" type="button">Volver</button>
+        <div class="launch-buttons">
       <button type="button" id="start-live" class="primary" disabled>Entrar con voz en vivo</button>
       <button type="button" id="start" class="secondary practice-text">Practicar por texto</button>
+        </div>
+      </div>
       <label id="text-mode-option" class="voice-note" hidden><input type="checkbox" id="text-ai"> Usar OpenAI también por texto (envía extractos y respuestas)</label>
-      <p class="voice-note" id="live-availability"></p>
+      <p class="voice-note" id="live-availability" hidden></p>
       <button id="voice-help" class="text-button" type="button" hidden>Cómo activar la voz</button>
     </section>
     <section class="panel turn" id="exam" hidden>
