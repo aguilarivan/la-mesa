@@ -57,7 +57,12 @@ const inBrowser = {
     sendsTo: 'el proveedor de dictado del navegador',
   },
   llm: { id: 'rules', label: 'Repreguntas por reglas' },
-  tts: { id: 'browser', label: 'Voz del navegador' },
+  tts: {
+    id: 'browser',
+    label: 'Voz del navegador',
+    // Algunas voces, como las de Google en Chrome, se generan en línea.
+    sendsTo: 'el proveedor de voz del navegador (si la voz es en línea)',
+  },
 };
 
 /** Elige qué proveedor atiende cada pedido según el perfil. */

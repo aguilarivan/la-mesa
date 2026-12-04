@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings, load_settings, read_dotenv
+from app.config import ROOT_DIR, Settings, load_settings, read_dotenv
 from app.engines import EngineError, PiperEngine
 from app.main import create_app
 
@@ -145,6 +145,10 @@ def test_settings_read_env_and_dotenv(tmp_path: Path):
     assert settings.whisper_model == "base"
     assert settings.piper_voice == "es_AR-daniela-high"
     assert settings.voices_dir == tmp_path
+
+
+def test_relative_voices_dir_starts_at_the_repo_root():
+    assert load_settings({"PIPER_VOICES_DIR": "voces"}).voices_dir == ROOT_DIR / "voces"
 
 
 def test_piper_uses_the_character_voice_only_if_downloaded(tmp_path: Path):

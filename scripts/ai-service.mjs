@@ -41,9 +41,19 @@ function requireVenv() {
   if (!existsSync(python)) fail('Primero ejecutá «npm run ai:instalar».');
 }
 
+// Muestra solo el motivo si falla, sin la traza de Python.
+const downloadWhisper = [
+  'import sys',
+  'from faster_whisper import download_model',
+  'try:',
+  '    download_model(sys.argv[1])',
+  'except Exception as error:',
+  '    sys.exit(f"{type(error).__name__}: {error}")',
+].join('\n');
+
 function port() {
   try {
-    return new URL(process.env.AI_SERVICE_URL ?? 'http://127.0.0.1:8001').port || '8001';
+    return new URL(process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001').port || '8001';
   } catch {
     fail('AI_SERVICE_URL no es una URL válida.');
   }
@@ -54,12 +64,21 @@ const commands = {
     if (!existsSync(python)) run(systemPython(), ['-m', 'venv', '.venv']);
     run(python, ['-m', 'pip', 'install', '--upgrade', 'pip']);
     run(python, ['-m', 'pip', 'install', '-r', 'requirements.txt', '-r', 'requirements-dev.txt']);
+    // Descarga Whisper ahora para que la primera respuesta no espere la descarga.
+    const model = process.env.WHISPER_MODEL || 'small';
+    console.log(`\nDescargando el modelo «${model}» de Whisper…`);
+    const download = spawnSync(python, ['-c', downloadWhisper, model], { cwd: service, stdio: 'inherit' });
+    if (download.status !== 0) {
+      console.warn('No se pudo descargar el modelo de Whisper. Se va a descargar en la primera transcripción.');
+    }
     console.log('\nListo. Descargá una voz de Piper con «npm run ai:voz» e iniciá el servicio con «npm run ai».');
   },
   voz() {
     requireVenv();
-    const voice = process.argv[3] ?? process.env.PIPER_VOICE ?? 'es_AR-daniela-high';
-    run(python, ['-m', 'piper_tts.download_voices', voice, '--data-dir', 'voices']);
+    const voice = process.argv[3] || process.env.PIPER_VOICE || 'es_AR-daniela-high';
+    // Igual que el servicio: una ruta relativa se toma desde la raíz del repo.
+    const voices = resolve(root, process.env.PIPER_VOICES_DIR || 'ai-service/voices');
+    run(python, ['-m', 'piper_tts.download_voices', voice, '--data-dir', voices]);
   },
   test() {
     requireVenv();

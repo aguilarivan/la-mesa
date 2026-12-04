@@ -44,10 +44,13 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     def get(name: str, default: str) -> str:
         return (env.get(name) or "").strip() or default
 
+    voices_dir = Path(get("PIPER_VOICES_DIR", str(defaults.voices_dir)))
     return Settings(
         whisper_model=get("WHISPER_MODEL", defaults.whisper_model),
         whisper_device=get("WHISPER_DEVICE", defaults.whisper_device),
         whisper_compute_type=get("WHISPER_COMPUTE_TYPE", defaults.whisper_compute_type),
         piper_voice=get("PIPER_VOICE", defaults.piper_voice),
-        voices_dir=Path(get("PIPER_VOICES_DIR", str(defaults.voices_dir))),
+        # Una ruta relativa se toma desde la raíz del repo, donde está el .env,
+        # igual que en «npm run ai:voz».
+        voices_dir=voices_dir if voices_dir.is_absolute() else ROOT_DIR / voices_dir,
     )
