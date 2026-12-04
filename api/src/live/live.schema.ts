@@ -1,0 +1,17 @@
+import { z } from 'zod';
+import { characterField, lenient, nonBlank } from '../common/schemas.js';
+
+export const liveSchema = z.object({
+  sdp: z
+    .string()
+    .max(24_000)
+    .regex(/^v=0\r?\n/),
+  character: characterField,
+  notes: nonBlank(48_000),
+  history: z
+    .array(z.object({ speaker: lenient(60), text: lenient(600) }))
+    .max(100)
+    .transform((items) => items.slice(-16)),
+});
+
+export type LiveInput = z.infer<typeof liveSchema>;
