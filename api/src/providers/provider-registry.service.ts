@@ -54,7 +54,7 @@ const inBrowser = {
   stt: {
     id: 'browser',
     label: 'Dictado del navegador',
-    sendsTo: 'el servicio de dictado del navegador',
+    sendsTo: 'el proveedor de dictado del navegador',
   },
   llm: { id: 'rules', label: 'Repreguntas por reglas' },
   tts: { id: 'browser', label: 'Voz del navegador' },

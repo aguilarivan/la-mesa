@@ -64,9 +64,14 @@
       <button type="button" id="start" class="secondary practice-text">Practicar por texto</button>
         </div>
       </div>
-      <label id="text-mode-option" class="voice-note" hidden><input type="checkbox" id="text-ai"> Usar OpenAI también por texto (envía extractos y respuestas)</label>
+      <div class="engine">
+        <label for="profile">Voz e IA</label>
+        <select id="profile"><option value="demo">Demo sin IA</option></select>
+        <p id="profile-detail" class="profile-detail"></p>
+        <p id="profile-privacy" class="voice-note"></p>
+      </div>
       <p class="voice-note" id="live-availability" hidden></p>
-      <button id="voice-help" class="text-button" type="button" hidden>Cómo activar la voz</button>
+      <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
     </section>
     <section class="panel turn" id="exam" hidden>
       <div class="material-title"><p class="eyebrow" id="speaker"></p><button class="text-button" id="finish" type="button">Terminar</button></div>
@@ -74,9 +79,10 @@
       <h2 id="question"></h2>
       <div class="tools"><button class="text-button" id="repeat" type="button">♪ Escuchar pregunta</button><button class="text-button" id="pass" type="button">Pasar</button></div>
       <label for="answer">Tu respuesta</label>
-      <textarea id="answer" maxlength="2500" rows="5" placeholder="Escribí tu respuesta o usá el dictado del navegador…"></textarea>
+      <textarea id="answer" maxlength="2500" rows="5" placeholder="Escribí tu respuesta o respondé con el micrófono…"></textarea>
       <p class="status" id="exam-status" role="status"></p>
-      <div class="actions"><button id="mic" class="secondary" type="button" title="El navegador puede enviar el audio a su proveedor de dictado.">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
+      <div class="actions"><button id="mic" class="secondary" type="button" aria-pressed="false" title="El navegador puede enviar el audio a su proveedor de dictado.">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
+      <audio id="voice-audio" hidden></audio>
     </section>
     <section class="panel live" id="live" hidden>
       <div class="material-title"><p class="eyebrow">VOZ EN VIVO</p><button id="end-live" type="button" class="text-button">Terminar</button></div>
@@ -105,12 +111,14 @@
   <footer><span>LA MESA</span><span id="ai-mode">PROTOTIPO</span></footer>
 </main>
 <dialog id="voice-dialog" aria-labelledby="voice-dialog-title">
-  <h2 id="voice-dialog-title">Activá la voz en vivo</h2>
-  <ol>
-    <li>Creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a>.</li>
-    <li>En una terminal, desde la carpeta de La Mesa, ejecutá <code>npm run configurar-voz</code>.</li>
-    <li>Pegá la clave en esa terminal, recargá La Mesa y tocá <strong>Entrar con voz en vivo</strong>.</li>
-  </ol>
+  <h2 id="voice-dialog-title">Perfiles de voz e IA</h2>
+  <ul>
+    <li><strong>Demo sin IA</strong>: funciona siempre, con el dictado y la voz del navegador.</li>
+    <li><strong>Local</strong>: ejecutá <code>npm run ai:instalar</code>, <code>npm run ai:voz</code> y <code>npm run ai</code>. Para las preguntas, instalá <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a> y ejecutá <code>ollama pull gemma3:4b</code>.</li>
+    <li><strong>Local + Edge</strong>: como Local, pero habla con Edge TTS, que necesita internet.</li>
+    <li><strong>Nube (OpenAI)</strong>: creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a> y ejecutá <code>npm run configurar-voz</code>. También habilita la voz en vivo.</li>
+  </ul>
+  <p>Después recargá La Mesa. Lo que falte en un perfil lo resuelve el navegador.</p>
   <form method="dialog"><button class="primary">Listo</button></form>
 </dialog>
 </body>

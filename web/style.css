@@ -262,3 +262,22 @@ footer{flex:none;padding:6px 0;font-size:9px}
   .layout[data-stage=setup][data-setup=venue]{grid-template-rows:minmax(82px,.55fr) minmax(0,1fr)}
   .venue-panel .launch-buttons>.primary,.venue-panel .launch-buttons>.secondary{padding-inline:6px;font-size:11px}
 }
+
+/* Perfil de voz e IA y estado de la grabación. */
+.engine{display:grid;gap:4px}
+.engine label{color:var(--muted);font-size:12px;font-weight:650}
+.engine select{font-size:13px;padding-block:6px}
+.profile-detail{display:flex;flex-wrap:wrap;gap:2px 10px;margin:0;color:#cdbfa7;font-size:12px}
+.profile-detail .missing{color:#e7a56c;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+.engine .voice-note{margin:0;font-size:12px}
+#mic[aria-pressed=true]{border-color:#e07a5f;background:#3a1e17;color:#ffcbb8}
+#mic[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#ff7a59;animation:recording 1s ease-in-out infinite}
+@keyframes recording{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){#mic[aria-pressed=true]::before{animation:none}}
+#voice-dialog ul{padding-left:18px}
+#voice-dialog p{color:var(--muted);font-size:13px}
+.venue-panel{overflow-y:auto}
+@media(max-width:760px){
+  .profile-detail{display:none}
+  .engine .voice-note{font-size:11px}
+}

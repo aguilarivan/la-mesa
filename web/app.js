@@ -1,6 +1,7 @@
 import { roster } from './characters.js';
 import { LiveCall } from './live-call.js';
 import { venues } from './venues.js';
+import { Recorder, SpeechPlayer } from './voice.js';
 
 export const stage = { seats:[], venue:0, active:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [];
@@ -26,20 +27,90 @@ function extract(text) {
   return [...new Map(sources.map(s=>[s.topic.toLowerCase(),s])).values()];
 }
 let turn = 0, questions = [], answers = [], sources = [], voice = true, utterance, timer, mic, uploadVersion = 0;
-let aiAvailable = false, aiFailed = false, busy = false;
+let status = null, profileId = localStorage.getItem('la-mesa:perfil') || '';
+let aiFailed = false, sttFailed = false, ttsFailed = false, busy = false, speechId = 0;
 let loadingMaterial = false, setupStep = 'material';
-const modeReady = fetch('/ai/status')
-  .then(response=>response.json())
-  .then(status=>{ aiAvailable = status.enabled === true; })
-  .catch(()=>{})
-  .finally(updateMode);
+const recorder = new Recorder(transcribe);
+const player = new SpeechPlayer($('voice-audio'));
+const roles = [['stt','Escucha'],['llm','Pregunta'],['tts','Habla']];
+const modeReady = loadStatus();
+async function loadStatus() {
+  try {
+    const response = await fetch('/ai/status');
+    if (response.ok) status = await response.json();
+  } catch {
+    status = null;
+  }
+  if (!status?.profiles?.some(item=>item.id === profileId)) profileId = status?.defaultProfile || 'demo';
+  renderProfiles();
+  updateMode();
+}
+const currentProfile = ()=>status?.profiles?.find(item=>item.id === profileId);
+// Devuelve la pieza del perfil (stt, llm o tts) si la resuelve el servidor y está lista.
+function serverPiece(role) {
+  const piece = currentProfile()?.[role];
+  return piece?.runsIn === 'server' && piece.available ? piece : null;
+}
+const usesAi = ()=>Boolean(serverPiece('llm')) && !aiFailed;
+const recordsOnServer = ()=>Boolean(serverPiece('stt')) && !sttFailed && Recorder.supported();
+function renderProfiles() {
+  const profiles = status?.profiles || [];
+  if (profiles.length) {
+    $('profile').replaceChildren(...profiles.map(item=>{
+      const ready = roles.every(([role])=>item[role].available);
+      const option = node('option',item.label+(ready ? '' : ' · incompleto'));
+      option.value = item.id;
+      return option;
+    }));
+  }
+  $('profile').value = profileId;
+  describeProfile();
+}
+function describeProfile() {
+  const profile = currentProfile();
+  if (!profile) {
+    $('profile-detail').replaceChildren();
+    $('profile-privacy').textContent = 'Sin conexión con la API: se usan el dictado y la voz del navegador.';
+    return;
+  }
+  const pieces = roles.map(([role])=>profile[role]);
+  $('profile-detail').replaceChildren(...roles.map(([role,verb])=>{
+    const piece = profile[role];
+    const item = node('span',verb+': '+piece.label+(piece.available ? '' : ' · no disponible'));
+    if (!piece.available) {
+      item.className = 'missing';
+      item.title = piece.reason || '';
+    }
+    return item;
+  }));
+  const destinations = [...new Set(pieces.filter(piece=>piece.available && piece.sendsTo).map(piece=>piece.sendsTo))];
+  const missing = pieces.find(piece=>!piece.available);
+  $('profile-privacy').textContent = [
+    destinations.length ? 'Salen datos hacia: '+destinations.join(', ')+'.' : 'Todo queda en tu computadora.',
+    missing ? missing.reason+' Mientras tanto lo resuelve el navegador.' : ''
+  ].filter(Boolean).join(' ');
+}
+$('profile').onchange = ()=>{
+  profileId = $('profile').value;
+  localStorage.setItem('la-mesa:perfil',profileId);
+  aiFailed = sttFailed = ttsFailed = false;
+  describeProfile();
+  updateMode();
+};
 function updateMode() {
-  $('start-live').disabled = !aiAvailable;
-  $('voice-help').hidden = aiAvailable;
-  $('text-mode-option').hidden = !aiAvailable;
-  $('live-availability').hidden = !aiAvailable;
+  const live = status?.live?.available === true;
+  $('start-live').disabled = !live;
+  $('live-availability').hidden = !live;
   $('live-availability').textContent = 'La voz en vivo envía apuntes y audio a OpenAI.';
-  $('ai-mode').textContent = aiFailed ? 'REPREGUNTAS LOCALES · IA SIN CONEXIÓN' : aiAvailable ? 'IA CONECTADA AL ORAL' : 'REPREGUNTAS LOCALES · DEMO';
+  const label = (currentProfile()?.label || 'Demo sin IA').toUpperCase();
+  $('ai-mode').textContent = label+' · '+(aiFailed ? 'IA SIN CONEXIÓN, REPREGUNTAS LOCALES' : usesAi() ? 'IA CONECTADA AL ORAL' : 'REPREGUNTAS LOCALES');
+  if (!recorder.recording && !mic) resetMicButton();
+}
+function resetMicButton() {
+  const server = recordsOnServer();
+  $('mic').textContent = server ? 'Hablar' : 'Dictar';
+  $('mic').title = server ? 'Grabá tu respuesta: se transcribe con '+serverPiece('stt').label+'.' : 'El navegador puede enviar el audio a su proveedor de dictado.';
+  $('mic').setAttribute('aria-pressed','false');
 }
 function setBusy(value,message = '') {
   busy = value;
@@ -183,18 +254,52 @@ function show(name,title,subtitle,status) {
   renderCast();
 }
 function stopSpeech() {
+  speechId++;
   clearTimeout(timer);
   utterance = undefined;
   stage.speaking = false;
   window.speechSynthesis?.cancel();
+  player.stop();
 }
-function speak() {
+$('voice-audio').onplaying = ()=>{
+  stage.speaking = true;
+  stage.beat++;
+};
+$('voice-audio').onpause = $('voice-audio').onended = ()=>{ stage.speaking = false; };
+async function speak() {
   stopSpeech();
   stage.beat++;
-  if (!voice || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  if (!voice) return;
   const {ch,question,reaction} = questions[turn];
   if (!question) return;
-  const line = new SpeechSynthesisUtterance([reaction,question].filter(Boolean).join(' '));
+  const text = [reaction,question].filter(Boolean).join(' ');
+  if (serverPiece('tts') && !ttsFailed) {
+    const id = speechId, character = roster.indexOf(ch);
+    try {
+      await player.play(profileId+'|'+character+'|'+text,async()=>{
+        const response = await fetch('/tts',{
+          method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({profile:profileId,character,text})
+        });
+        if (!response.ok) throw Error((await response.json().catch(()=>null))?.error || 'No se pudo generar la voz.');
+        return response.blob();
+      },()=>id === speechId);
+      return;
+    } catch (error) {
+      if (id !== speechId) return;
+      if (error.name === 'NotAllowedError') {
+        $('exam-status').textContent = 'Tocá «Escuchar pregunta» para oír al profe.';
+        return;
+      }
+      ttsFailed = true;
+      $('exam-status').textContent = error.message+' Uso la voz del navegador.';
+    }
+  }
+  browserSpeak(ch,text);
+}
+function browserSpeak(ch,text) {
+  if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  const line = new SpeechSynthesisUtterance(text);
   utterance = line;
   line.lang = 'es-AR';
   const voices = speechSynthesis.getVoices().filter(v=>v.lang.startsWith('es'));
@@ -219,12 +324,15 @@ function openTurn() {
   $('reaction').hidden = !reaction;
   $('reaction').textContent = reaction || '';
   renderCast();
+  // Cada personaje lee su pregunta con su voz, salvo que la voz esté silenciada.
+  if (voice) speak();
 }
 function stopMic() {
+  recorder.cancel();
   const session = mic;
   mic = undefined;
   session?.abort();
-  $('mic').textContent = 'Dictar';
+  resetMicButton();
 }
 function finish() {
   stopMic();
@@ -295,13 +403,13 @@ function relatedNotes(source,answer = '') {
   return [source.quote,...nearby].join('\n');
 }
 async function requestTurn(item,phase,answer = '') {
-  if (!aiAvailable || aiFailed || !$('text-ai').checked) return null;
+  if (!usesAi()) return null;
   try {
     const response = await fetch('/ai/turn',{
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
-        phase, character:item.ch.name+' ('+item.ch.type+'). '+item.ch.description,
+        profile:profileId, phase, character:roster.indexOf(item.ch),
         notes:relatedNotes(item.source,answer),
         history:answers.map((entry,i)=>({teacher:questions[i].ch.name,question:questions[i].question,answer:entry.value})),
         question:item.question || '', answer
@@ -350,7 +458,7 @@ async function submit(passed) {
   const matches = item.source.keys.filter(word=>said.has(word));
   const next = questions[turn+1];
   const willFollow = next?.followUp;
-  setBusy(true,aiAvailable && !aiFailed && $('text-ai').checked ? item.ch.name+' está pensando…' : '');
+  setBusy(true,usesAi() ? item.ch.name+' está pensando…' : '');
   try {
     const outcome = willFollow || value ? await requestTurn(item,willFollow ? 'repregunta' : 'devolución',value) : null;
     answers.push({value,matches,feedback:value ? outcome?.feedback : ''});
@@ -403,9 +511,9 @@ $('file').onchange = async()=>{
     if (file.size > 10_000_000) throw Error('El archivo supera los 10 MB.');
     let value;
     if (/\.pdf$/i.test(file.name)) {
-      const response = await fetch('/pdf',{method:'POST',body:file});
+      const response = await fetch('/pdf',{method:'POST',headers:{'Content-Type':'application/pdf'},body:file});
+      if (!response.ok) throw Error((await response.json().catch(()=>null))?.error || 'No pude leer ese PDF.');
       value = await response.text();
-      if (!response.ok) throw Error(value);
     } else if (/\.(txt|md)$/i.test(file.name)) value = await file.text();
     else throw Error('Elegí un PDF, TXT o MD.');
     if (!value.trim()) throw Error('El archivo está vacío.');
@@ -463,7 +571,7 @@ function switchLive(slot) {
   liveCall.connect({character:id,notes:liveNotes,history:liveHistory.slice(-16)});
 }
 $('start-live').onclick = ()=>{
-  if (!aiAvailable || !prepareNotes()) return;
+  if (status?.live?.available !== true || !prepareNotes()) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
     $('setup-status').textContent = 'Este navegador no admite llamadas con micrófono.';
     return;
@@ -567,8 +675,56 @@ $('sound').onclick = ()=>{
   $('live-audio').muted = !voice;
   if (!voice && !liveCall) stopSpeech(); else if (voice && !$('exam').hidden && !busy) speak();
 };
+async function startRecording() {
+  stopSpeech();
+  $('mic').disabled = true;
+  try {
+    await recorder.start();
+    $('mic').textContent = 'Terminar de hablar';
+    $('mic').setAttribute('aria-pressed','true');
+    $('exam-status').textContent = 'Te escucho. Tocá «Terminar de hablar» cuando termines.';
+  } catch (error) {
+    resetMicButton();
+    $('exam-status').textContent = error.name === 'NotAllowedError' ?
+      'El navegador no dio permiso para usar el micrófono. Podés escribir tu respuesta.' :
+      'No pude abrir el micrófono. Podés escribir tu respuesta.';
+  } finally {
+    $('mic').disabled = busy;
+  }
+}
+async function transcribe(audio) {
+  resetMicButton();
+  const asked = turn, prefix = $('answer').value.trim();
+  setBusy(true,'Transcribiendo tu respuesta…');
+  let message = '';
+  try {
+    const query = new URLSearchParams({profile:profileId,prompt:questions[asked]?.question || ''});
+    const response = await fetch('/stt?'+query,{
+      method:'POST',headers:{'Content-Type':audio.type || 'audio/webm'},body:audio
+    });
+    const result = await response.json().catch(()=>null);
+    if (!response.ok) {
+      // Si el servicio no está o falló, el resto del examen se dicta con el navegador.
+      if (response.status >= 500) sttFailed = true;
+      throw Error(result?.error || 'No pude transcribir el audio.');
+    }
+    if (!result?.text) throw Error('No se escuchó nada. Probá de nuevo, más cerca del micrófono.');
+    if (turn === asked && !$('exam').hidden) {
+      $('answer').value = [prefix,result.text].filter(Boolean).join(' ');
+      message = 'Revisá el texto y tocá «Responder».';
+    }
+  } catch (error) {
+    message = error.message+' Podés escribir tu respuesta.';
+  } finally {
+    setBusy(false,message);
+    resetMicButton();
+  }
+  if (message.startsWith('Revisá')) $('send').focus();
+}
 $('mic').onclick = ()=>{
+  if (recorder.recording) { recorder.stop(); return; }
   if (mic) { mic.stop(); return; }
+  if (recordsOnServer()) { startRecording(); return; }
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!Recognition) {
     $('exam-status').textContent = 'Este navegador no admite dictado. Podés responder por escrito.';
@@ -588,7 +744,7 @@ $('mic').onclick = ()=>{
   session.onend = ()=>{
     if (mic === session) {
       mic = undefined;
-      $('mic').textContent = 'Dictar';
+      resetMicButton();
     }
   };
   try {
