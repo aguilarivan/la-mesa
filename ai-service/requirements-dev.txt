@@ -1,0 +1,7 @@
+# Los tests usan motores falsos: no necesitan Whisper, Edge ni Piper.
+fastapi>=0.115,<1
+uvicorn>=0.30
+# FastAPI 0.165 falla con opentelemetry-api 1.46 (TypeError en get_logger): sacar cuando lo arreglen.
+opentelemetry-api>=1.44,<1.46
+pytest>=8
+httpx>=0.27

@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "license": "MIT",
-  "workspaces": ["api"],
+  "workspaces": [
+    "api"
+  ],
   "scripts": {
     "start": "npm run start --workspace api",
     "dev": "npm run start:dev --workspace api",
@@ -11,6 +13,7 @@
     "test": "npm test --workspace api",
     "lint": "npm run lint --workspace api",
     "ai:instalar": "node scripts/ai-service.mjs instalar",
+    "ai:voz": "node scripts/ai-service.mjs voz",
     "ai": "node scripts/ai-service.mjs iniciar",
     "test:ai": "node scripts/ai-service.mjs test",
     "configurar-voz": "python3 scripts/configure-voice.py"

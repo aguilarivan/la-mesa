@@ -343,7 +343,7 @@ describe('POST /tts', () => {
     const response = await api()
       .post('/tts')
       .send({ profile: 'local', character: 0, text: 'Hola.' });
-    expect(response.status).toBe(502);
+    expect(response.status).toBe(503);
     expect(response.body).toEqual({
       error: 'Piper no tiene una voz configurada.',
     });

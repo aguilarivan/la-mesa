@@ -126,11 +126,14 @@ export class AiServiceClient {
       const body = (await response.json().catch(() => null)) as {
         detail?: unknown;
       } | null;
-      throw upstreamFailed(
+      const message =
         typeof body?.detail === 'string'
           ? body.detail
-          : `El servicio local respondió con un error (${response.status}).`,
-      );
+          : `El servicio local respondió con un error (${response.status}).`;
+      // 503: falta un motor, una voz o un modelo. Otro código: el motor falló.
+      throw response.status === 503
+        ? unavailable(message)
+        : upstreamFailed(message);
     }
     return response;
   }
