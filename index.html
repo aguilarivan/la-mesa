@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#10100e">
+  <meta name="theme-color" content="#100f0c">
   <title>La Mesa · Simulador de examen oral</title>
   <link rel="stylesheet" href="style.css">
   <script src="app.js" type="module"></script>
@@ -11,42 +11,49 @@
 </head>
 <body>
 <header class="top">
-  <a class="brand" href="./"><span class="seal" aria-hidden="true">♜</span><span>LA MESA<small>SIMULADOR DE EXAMEN ORAL</small></span></a>
+  <a class="brand" href="./"><span class="seal" aria-hidden="true"><i></i><i></i><i></i></span><span>La Mesa<small>Simulador de examen oral</small></span></a>
   <div class="stages" aria-label="Etapas del examen"><span id="step-setup" class="current">Preparación</span><i></i><span id="step-exam">Examen</span><i></i><span id="step-results">Devolución</span></div>
   <button id="sound" class="sound" type="button" aria-pressed="true">♪ <span>Voz activada</span></button>
 </header>
 <main>
   <div class="intro">
-    <p class="eyebrow" id="eyebrow">PRÁCTICA DE EXAMEN ORAL</p>
-    <h1 id="title">Cargá tus apuntes<span>.</span></h1>
-    <p id="intro">Subí el material que querés practicar o arrancá con el ejemplo.</p>
+    <div class="intro-copy">
+      <h1 id="title">Cargá tus apuntes<span>.</span></h1>
+      <p id="intro">Subí el material que querés practicar o arrancá con el ejemplo.</p>
+    </div>
+    <ol id="setup-steps" class="setup-steps" aria-label="Pasos de preparación">
+      <li><button type="button" aria-current="step" data-go="material"><span>1</span> Apuntes</button></li>
+      <li><button type="button" data-go="rivals" disabled><span>2</span> Rivales</button></li>
+      <li><button type="button" data-go="venue" disabled><span>3</span> Escenario</button></li>
+    </ol>
   </div>
-  <ol id="setup-steps" class="setup-steps" aria-label="Pasos de preparación">
-    <li><button type="button" aria-current="step" data-go="material">1 · Apuntes</button></li>
-    <li><button type="button" data-go="rivals" disabled>2 · Rivales</button></li>
-    <li><button type="button" data-go="venue" disabled>3 · Escenario</button></li>
-  </ol>
   <div class="layout" id="layout" data-stage="setup" data-setup="material">
     <section class="scene" id="scene" aria-label="Vista de la mesa de examen">
       <div class="scene-art" id="scene-art"></div>
       <div class="scene-top"><span><b></b> <span id="scene-status">SALA DE EXAMEN</span></span><span id="round-label">VISTA DESDE TU SILLA</span></div>
       <div class="cast" id="cast"></div>
       <div class="scene-caption" id="scene-caption">Tu lugar está del otro lado de la mesa.</div>
+      <div class="verdict" id="verdict" hidden><h2 id="failure-title">Desaprobado</h2></div>
     </section>
     <section class="panel" id="setup">
       <div class="material-title"><h2>Material de estudio</h2><button type="button" class="text-button" id="sample">Usar ejemplo</button></div>
       <input type="file" id="file" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden>
-      <button type="button" class="upload" id="upload"><span aria-hidden="true">↥</span><span><strong id="file-label">Cargá tus apuntes</strong><small>PDF, TXT o MD · hasta 10 MB</small></span></button>
+      <button type="button" class="upload" id="upload"><span class="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small>PDF, TXT o Markdown · hasta 10 MB</small></span></button>
       <label class="paste-label" for="material">O pegá el texto</label>
       <textarea id="material" placeholder="Pegá acá tus apuntes…" rows="2" maxlength="200000"></textarea>
       <p class="status" id="setup-status" role="status"></p>
-      <button id="to-rivals" class="primary" type="button">Elegir rivales</button>
+      <div class="wizard-nav material-actions">
+        <button id="watch-demo" class="secondary" type="button">Ver demo</button>
+        <button id="to-rivals" class="primary" type="button">Elegir rivales</button>
+      </div>
     </section>
     <section class="selection panel" id="selection" aria-label="Selección de rivales" hidden>
       <div id="roster" class="roster" aria-label="Plantel de examinadores"></div>
       <div class="roster-detail">
-        <strong id="rival-name">Personalidad</strong>
-        <p id="rival-detail">Tocá un retrato para ver cómo pregunta y sumarlo a la mesa.</p>
+        <span id="rival-profile-art" class="profile-art" hidden aria-hidden="true"></span>
+        <div><strong id="rival-name">Personalidad</strong>
+        <p id="rival-detail">Tocá un retrato para ver cómo pregunta y sumarlo a la mesa.</p></div>
+        <button id="voice-preview" class="secondary" type="button" hidden>Escuchar voz</button>
       </div>
       <div class="wizard-nav">
         <button id="back-material" class="secondary" type="button">Volver</button>
@@ -60,13 +67,29 @@
       <div class="wizard-nav">
         <button id="back-rivals" class="secondary" type="button">Volver</button>
         <div class="launch-buttons">
-      <button type="button" id="start-live" class="primary" disabled>Entrar con voz en vivo</button>
-      <button type="button" id="start" class="secondary practice-text">Practicar por texto</button>
+          <button type="button" id="start-live" class="primary" disabled>Voz en vivo</button>
+          <button type="button" id="start" class="secondary">Practicar por texto</button>
         </div>
       </div>
       <label id="text-mode-option" class="voice-note" hidden><input type="checkbox" id="text-ai"> Usar OpenAI también por texto (envía extractos y respuestas)</label>
       <p class="voice-note" id="live-availability" hidden></p>
       <button id="voice-help" class="text-button" type="button" hidden>Cómo activar la voz</button>
+    </section>
+    <section class="panel demo-panel" id="demo" hidden aria-label="Demostración del oral">
+      <div class="material-title"><p class="eyebrow">DEMO · CICLO DEL AGUA</p><button id="exit-demo" class="text-button" type="button">Salir</button></div>
+      <div class="demo-dialogue" aria-live="polite">
+        <h2 id="demo-speaker"></h2>
+        <p id="demo-line"></p>
+      </div>
+      <p class="voice-note" id="demo-note">Escena de ejemplo con voces grabadas.</p>
+      <div id="demo-controls" class="wizard-nav">
+        <button id="demo-pause" class="secondary" type="button">Pausar</button>
+        <button id="demo-next" class="secondary" type="button">Siguiente</button>
+      </div>
+      <div id="demo-finished" class="wizard-nav" hidden>
+        <button id="demo-replay" class="secondary" type="button">Repetir</button>
+        <button id="demo-practice" class="primary" type="button">Practicar con este tema</button>
+      </div>
     </section>
     <section class="panel turn" id="exam" hidden>
       <div class="material-title"><p class="eyebrow" id="speaker"></p><button class="text-button" id="finish" type="button">Terminar</button></div>
@@ -89,6 +112,18 @@
       <div id="live-rivals" class="live-rivals" aria-label="Elegí quién toma la palabra"></div>
       <p class="voice-note">Voces generadas por IA. Podés hablar aunque el profe esté hablando.</p>
     </section>
+    <section class="panel failure-panel" id="failure" hidden aria-label="Cierre del examen">
+      <div class="material-title"><p class="eyebrow">MESA CERRADA</p><button id="skip-verdict" class="text-button" type="button">Ver resultado</button></div>
+      <div class="failure-dialogue">
+        <h3 id="failure-speaker"></h3>
+        <p id="failure-line"></p>
+      </div>
+      <p id="failure-reason" class="failure-reason" hidden role="status"></p>
+      <div id="failure-actions" class="wizard-nav" hidden>
+        <button id="failure-review" class="secondary" type="button">Ver devolución</button>
+        <button id="retry-exam" class="primary" type="button">Reintentar</button>
+      </div>
+    </section>
     <section class="panel results" id="results" hidden>
       <p class="eyebrow">DEVOLUCIÓN DE PRÁCTICA</p>
       <h2 id="result-title">Terminaste el oral</h2>
@@ -109,7 +144,7 @@
   <ol>
     <li>Creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a>.</li>
     <li>En una terminal, desde la carpeta de La Mesa, ejecutá <code>npm run configurar-voz</code>.</li>
-    <li>Pegá la clave en esa terminal, recargá La Mesa y tocá <strong>Entrar con voz en vivo</strong>.</li>
+    <li>Pegá la clave en esa terminal, recargá La Mesa y tocá <strong>Voz en vivo</strong>.</li>
   </ol>
   <form method="dialog"><button class="primary">Listo</button></form>
 </dialog>

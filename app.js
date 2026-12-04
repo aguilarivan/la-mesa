@@ -1,17 +1,13 @@
 import { roster } from './characters.js';
 import { LiveCall } from './live-call.js';
 import { venues } from './venues.js';
+import { example, demoCast, demoLines } from './demo-content.js';
+import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
 
-export const stage = { seats:[], venue:0, active:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
+export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [];
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
-const example = `Memoria de trabajo: mantiene y manipula información durante un período breve. Su capacidad es limitada. Se usa al resolver un cálculo mental.
-Memoria episódica: registra experiencias personales situadas en un momento y lugar. Por ejemplo, recordar el primer día de clases.
-Recuperación activa: practicar traer a la mente lo que estudiaste sin mirar los apuntes. Ayuda a detectar lagunas y fortalece el recuerdo.
-Repetición espaciada: distribuir el estudio en sesiones separadas en el tiempo. Permite reforzar el recuerdo cuando empieza a debilitarse.
-Interferencia: la información anterior o posterior puede dificultar la recuperación de otro recuerdo.
-Codificación: transforma la información percibida en una representación que puede almacenarse. Relacionarla con conocimientos previos facilita que quede registrada.`;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
 const words = text => (text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').match(/\p{L}{4,}/gu) || []).filter(w=>!ignored.has(w));
 function extract(text) {
@@ -27,7 +23,12 @@ function extract(text) {
 }
 let turn = 0, questions = [], answers = [], sources = [], voice = true, utterance, timer, mic, uploadVersion = 0;
 let aiAvailable = false, aiFailed = false, busy = false;
-let loadingMaterial = false, setupStep = 'material';
+let loadingMaterial = false, setupStep = 'material', previewId = -1;
+let consecutiveStalls = 0, examFailure = null, verdictTimer;
+const clip = new Audio();
+clip.preload = 'auto';
+let clipVersion = 0, demoIndex = 0, demoGap, savedSetup, demoPaused = false;
+
 const modeReady = fetch('/ai/status')
   .then(response=>response.json())
   .then(status=>{ aiAvailable = status.enabled === true; })
@@ -35,6 +36,8 @@ const modeReady = fetch('/ai/status')
   .finally(updateMode);
 function updateMode() {
   $('start-live').disabled = !aiAvailable;
+  $('start').classList.toggle('primary',!aiAvailable);
+  $('start').classList.toggle('secondary',aiAvailable);
   $('voice-help').hidden = aiAvailable;
   $('text-mode-option').hidden = !aiAvailable;
   $('live-availability').hidden = !aiAvailable;
@@ -76,8 +79,20 @@ function renderCast() {
 }
 function describeRival(id) {
   const rival = roster[id];
+  previewId = id;
+  $('voice-preview').hidden = false;
+  $('voice-preview').setAttribute('aria-label','Escuchar voz de '+rival.name);
+  const art = $('rival-profile-art');
+  setPortrait(art,id);
+  art.hidden = false;
   $('rival-name').textContent = rival.name+' · '+rival.type;
   $('rival-detail').textContent = rival.description;
+}
+function setPortrait(portrait,id) {
+  portrait.classList.toggle('portrait-unusual',id >= 6);
+  portrait.style.setProperty('--column',String(id%3));
+  portrait.style.setProperty('--row',String(id >= 6 ? 0 : Math.floor(id/3)));
+  portrait.style.setProperty('--character-color','#'+roster[id].cloth.toString(16).padStart(6,'0'));
 }
 function renderRoster() {
   $('selection-count').textContent = stage.seats.length + ' de 3';
@@ -85,21 +100,18 @@ function renderRoster() {
   $('roster').replaceChildren(...roster.map((ch,id)=>{
     const position = stage.seats.indexOf(id);
     const portrait = node('span');
-    const unusual = id >= 6;
-    portrait.className = unusual ? 'portrait portrait-unusual' : 'portrait';
-    portrait.style.setProperty('--column',String(id%3));
-    portrait.style.setProperty('--row',String(unusual ? 0 : Math.floor(id/3)));
-    portrait.style.setProperty('--character-color','#'+ch.cloth.toString(16).padStart(6,'0'));
+    portrait.className = 'portrait';
+    setPortrait(portrait,id);
     portrait.setAttribute('aria-hidden','true');
-    if (position >= 0) {
-      const badge = node('span',String(position+1));
+    const badge = position >= 0 ? node('span',String(position+1)) : null;
+    if (badge) {
       badge.className = 'pick-number';
-      portrait.append(badge);
+      badge.setAttribute('aria-hidden','true');
     }
     const bio = node('span');
     bio.className = 'rival-bio';
     bio.append(node('strong',ch.name),node('span',ch.type),node('small',ch.description));
-    const choice = button([portrait,bio],ch.name,position >= 0,()=>toggleRival(id));
+    const choice = button(badge ? [portrait,bio,badge] : [portrait,bio],ch.name,position >= 0,()=>toggleRival(id));
     choice.setAttribute('aria-description',ch.description);
     const describe = ()=>describeRival(id);
     choice.onfocus = describe;
@@ -133,6 +145,10 @@ function titleText(title,subtitle) {
   $('intro').textContent = subtitle;
 }
 function setStep(name,{focus=true}={}) {
+  if (name !== 'rivals' && !savedSetup) {
+    stopPreview();
+    $('voice-preview').textContent = 'Escuchar voz';
+  }
   setupStep = name;
   $('layout').dataset.setup = name;
   $('setup').hidden = name !== 'material';
@@ -152,13 +168,18 @@ function setStep(name,{focus=true}={}) {
 function renderVenues() {
   const chosen = venues[stage.venue];
   $('venues').replaceChildren(...venues.map((venue,i)=>{
-    const item = button([node('strong',venue.name)],venue.name,i===stage.venue,()=>{
+    const art = node('span');
+    art.className = 'venue-art';
+    art.setAttribute('aria-hidden','true');
+    const item = button([art,node('strong',venue.name)],venue.name,i===stage.venue,()=>{
       stage.venue = i;
       renderVenues();
       roomLabel();
       $('venues').children[i].focus({preventScroll:true});
     });
     item.style.setProperty('--venue-color',venue.color);
+    item.style.setProperty('--column',String(i%3));
+    item.style.setProperty('--row',String(Math.floor(i/3)));
     item.setAttribute('aria-description',venue.description);
     return item;
   }));
@@ -167,12 +188,14 @@ function renderVenues() {
   $('scene').dataset.venue = chosen.id;
 }
 function show(name,title,subtitle,status) {
-  for (const id of ['exam','live','results']) {
+  for (const id of ['demo','exam','live','failure','results']) {
     $(id).hidden = id !== name;
-    $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && name === 'live'));
+    $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && (name === 'live' || name === 'demo')) || (id === 'results' && name === 'failure'));
   }
   $('step-setup').classList.toggle('current',name==='setup');
   $('layout').dataset.stage = name;
+  delete $('layout').dataset.verdict;
+  if (name !== 'failure') $('verdict').hidden = true;
   $('setup-steps').hidden = name !== 'setup';
   $('scene-status').textContent = status;
   if (name === 'setup') setStep('material',{focus:false});
@@ -182,6 +205,149 @@ function show(name,title,subtitle,status) {
   }
   renderCast();
 }
+function stopClip() {
+  clipVersion++;
+  clearTimeout(demoGap);
+  clip.onended = clip.onplaying = clip.onpause = clip.onerror = null;
+  clip.pause();
+  stage.speaking = false;
+}
+function stopPreview() {
+  stopClip();
+  stage.active = -1;
+  stage.lookAt = -1;
+  renderCast();
+}
+function loadClip(name,started,ended,failed) {
+  stopClip();
+  const version = clipVersion;
+  clip.src = '/audio/'+name+'.mp3';
+  clip.muted = !voice;
+  clip.onplaying = ()=>{ if (version === clipVersion) started(); };
+  clip.onpause = ()=>{ if (version === clipVersion) stage.speaking = false; };
+  clip.onended = ()=>{ if (version === clipVersion) ended(); };
+  clip.onerror = ()=>{ if (version === clipVersion) failed(); };
+  clip.play().catch(()=>{ if (version === clipVersion) failed(); });
+}
+$('voice-preview').onclick = ()=>{
+  if (previewId < 0) return;
+  if (!voice) $('sound').click();
+  const id = previewId;
+  const restore = ()=>{
+    stopPreview();
+    $('voice-preview').textContent = 'Escuchar voz';
+  };
+  $('voice-preview').textContent = 'Escuchando…';
+  stage.active = stage.seats.indexOf(id);
+  renderCast();
+  loadClip('rival-'+id,()=>{
+    stage.speaking = stage.active >= 0;
+    stage.beat++;
+  },restore,restore);
+};
+function renderDemoLine() {
+  const line = demoLines[demoIndex];
+  if (!line) {
+    stopClip();
+    stage.active = stage.lookAt = -1;
+    renderCast();
+    $('demo-speaker').textContent = 'Terminó la demo';
+    $('demo-line').textContent = 'Ahora podés probar el mismo tema con tu propia mesa.';
+    $('demo-controls').hidden = true;
+    $('demo-finished').hidden = false;
+    $('demo-note').textContent = 'Elegí tus rivales y respondé con tus palabras.';
+    $('round-label').textContent = 'CICLO DEL AGUA';
+    $('scene-caption').textContent = 'Terminó la demostración.';
+    $('demo-practice').focus({preventScroll:true});
+    return;
+  }
+  const name = line.speaker === null ? 'Estudiante' : roster[line.speaker].name;
+  stage.active = stage.seats.indexOf(line.speaker);
+  stage.lookAt = stage.seats.indexOf(line.to);
+  renderCast();
+  $('demo-speaker').textContent = name;
+  $('demo-line').textContent = line.text;
+  $('round-label').textContent = (demoIndex+1)+' / '+demoLines.length;
+  $('scene-caption').textContent = name+' tiene la palabra.';
+  $('demo-controls').hidden = false;
+  $('demo-finished').hidden = true;
+  demoPaused = false;
+  $('demo-pause').textContent = 'Pausar';
+  $('demo-note').textContent = 'Ejemplo guiado con voces sintéticas.';
+  const failed = ()=>{
+    if (demoPaused) return;
+    demoPaused = true;
+    stage.speaking = false;
+    $('demo-pause').textContent = 'Reproducir';
+    $('demo-note').textContent = 'No se pudo reproducir el audio. Podés seguir con Siguiente.';
+  };
+  loadClip('demo-'+demoIndex,()=>{
+    if (demoPaused) return;
+    $('demo-pause').textContent = 'Pausar';
+    stage.speaking = stage.active >= 0;
+    stage.beat++;
+  },()=>{
+    stage.speaking = false;
+    if (!demoPaused) demoGap = setTimeout(nextDemoLine,350);
+  },failed);
+}
+function nextDemoLine() {
+  demoIndex++;
+  renderDemoLine();
+}
+function leaveDemo(practice=false) {
+  const setup = savedSetup;
+  if (!setup) return;
+  savedSetup = null;
+  stopPreview();
+  stage.seats = setup.seats;
+  stage.venue = setup.venue;
+  renderRoster();
+  renderVenues();
+  show('setup','','','VISTA PREVIA');
+  if (practice) {
+    $('sample').click();
+    setStep('rivals');
+  } else {
+    setStep(setup.step);
+    $('watch-demo').focus({preventScroll:true});
+  }
+}
+$('watch-demo').onclick = ()=>{
+  savedSetup = {seats:[...stage.seats],venue:stage.venue,step:setupStep};
+  stopSpeech();
+  stage.seats = [...demoCast];
+  stage.venue = venues.findIndex(({id})=>id==='harvard');
+  renderVenues();
+  demoIndex = 0;
+  show('demo','Mirá cómo sería un oral','Una demostración guiada sobre el ciclo del agua.','DEMO DEL ORAL');
+  renderDemoLine();
+  $('title').focus({preventScroll:true});
+};
+$('exit-demo').onclick = ()=>leaveDemo();
+$('demo-practice').onclick = ()=>leaveDemo(true);
+$('demo-replay').onclick = ()=>{
+  demoIndex = 0;
+  renderDemoLine();
+  $('demo-pause').focus({preventScroll:true});
+};
+$('demo-next').onclick = nextDemoLine;
+$('demo-pause').onclick = ()=>{
+  if (!demoPaused) {
+    demoPaused = true;
+    clearTimeout(demoGap);
+    clip.pause();
+    $('demo-pause').textContent = 'Reanudar';
+    return;
+  }
+  demoPaused = false;
+  if (clip.ended) nextDemoLine();
+  else clip.play().catch(()=>{
+    demoPaused = true;
+    $('demo-note').textContent = 'No se pudo reproducir el audio. Podés seguir con Siguiente.';
+  });
+};
+window.addEventListener('pagehide',stopClip);
 function stopSpeech() {
   clearTimeout(timer);
   utterance = undefined;
@@ -226,6 +392,82 @@ function stopMic() {
   session?.abort();
   $('mic').textContent = 'Dictar';
 }
+function resetOutcome() {
+  clearTimeout(verdictTimer);
+  consecutiveStalls = 0;
+  examFailure = null;
+}
+function recordAttempt(value,passed=false) {
+  const id = stage.seats[stage.active];
+  const kind = classifyAnswer(value,{passed,examiner:roster[id]?.name});
+  consecutiveStalls = kind === 'stuck' ? consecutiveStalls+1 : 0;
+  return {
+    firstStall:kind === 'stuck' && consecutiveStalls === 1,
+    failure:kind === 'insult' ? 'insult' : consecutiveStalls >= stuckLimit ? 'stuck' : null
+  };
+}
+function revealFailure() {
+  if (!examFailure || !$('verdict').hidden) return;
+  clearTimeout(verdictTimer);
+  stopClip();
+  $('layout').dataset.verdict = 'revealed';
+  $('verdict').hidden = false;
+  $('failure-reason').hidden = false;
+  $('failure-actions').hidden = false;
+  $('skip-verdict').hidden = true;
+  $('round-label').textContent = 'DESAPROBADO';
+  $('failure-title').focus({preventScroll:true});
+}
+function closeExam(reason,mode) {
+  const id = stage.seats[stage.active];
+  const ch = roster[id];
+  const cause = reason === 'insult' ? 'El oral se cerró por un insulto directo.' : 'Quedaste sin responder dos veces seguidas.';
+  examFailure = {mode,cause};
+  stopMic();
+  stopSpeech();
+  liveCall?.close();
+  liveCall = undefined;
+  liveNotes = '';
+  show('failure','La mesa se cierra','Escuchá la devolución final.','EXAMEN INTERRUMPIDO');
+  $('round-label').textContent = ch.name;
+  $('scene-caption').textContent = ch.name+' cierra la mesa.';
+  $('failure-speaker').textContent = ch.name;
+  $('failure-line').textContent = closingLines[id][reason];
+  $('failure-reason').textContent = cause;
+  $('failure-title').tabIndex = -1;
+  $('verdict').hidden = true;
+  $('failure-reason').hidden = true;
+  $('failure-actions').hidden = true;
+  $('skip-verdict').hidden = false;
+  const began = ()=>{
+    stage.speaking = true;
+    stage.beat++;
+  };
+  verdictTimer = setTimeout(revealFailure,7500);
+  if (voice) loadClip('close-'+id+'-'+reason,began,revealFailure,revealFailure);
+  else {
+    clearTimeout(verdictTimer);
+    verdictTimer = setTimeout(revealFailure,1400);
+  }
+  $('title').focus({preventScroll:true});
+}
+$('skip-verdict').onclick = revealFailure;
+$('failure-review').onclick = ()=>{
+  const failure = examFailure;
+  if (!failure) return;
+  if (failure.mode === 'live') endLive();
+  else finish();
+  titleText('Desaprobado',failure.cause);
+  $('scene-status').textContent = 'EXAMEN INTERRUMPIDO';
+  $('title').focus({preventScroll:true});
+};
+$('retry-exam').onclick = ()=>{
+  if (!examFailure) return;
+  const id = examFailure.mode === 'live' ? 'start-live' : 'start';
+  stopClip();
+  $(id).click();
+};
+
 function finish() {
   stopMic();
   stopSpeech();
@@ -348,6 +590,13 @@ async function submit(passed) {
   const item = questions[turn];
   const said = new Set(words(value));
   const matches = item.source.keys.filter(word=>said.has(word));
+  const attempt = recordAttempt(value,passed);
+  if (attempt.failure) {
+    answers.push({value,matches,feedback:attempt.failure === 'insult' ?
+      'Se cerró la mesa por un insulto directo.' : 'Segunda pregunta seguida sin respuesta.'});
+    closeExam(attempt.failure,'text');
+    return;
+  }
   const next = questions[turn+1];
   const willFollow = next?.followUp;
   setBusy(true,aiAvailable && !aiFailed && $('text-ai').checked ? item.ch.name+' está pensando…' : '');
@@ -366,6 +615,7 @@ async function submit(passed) {
       const opening = await requestTurn(next,'apertura');
       next.question = opening?.question || next.ch.ask(next.source.topic);
     }
+    if (attempt.firstStall) next.reaction = 'Tomate un momento. Probá explicar algo básico antes de pasar otra vez.';
     openTurn();
   } finally {
     setBusy(false);
@@ -381,13 +631,13 @@ $('sample').onclick = ()=>{
   uploadVersion++;
   loadingMaterial = false;
   $('to-rivals').disabled = false;
-  setMaterial(example,'Ejemplo · Memoria y aprendizaje');
+  setMaterial(example,'Ejemplo · Ciclo del agua');
 };
 $('material').oninput = ()=>{
   uploadVersion++;
   loadingMaterial = false;
   $('to-rivals').disabled = false;
-  $('file-label').textContent = 'Cargá tus apuntes';
+  $('file-label').textContent = 'Seleccionar archivo';
   $('setup-status').textContent = '';
 };
 $('upload').onclick = ()=>$('file').click();
@@ -468,6 +718,7 @@ $('start-live').onclick = ()=>{
     $('setup-status').textContent = 'Este navegador no admite llamadas con micrófono.';
     return;
   }
+  resetOutcome();
   stopSpeech();
   liveNotes = $('material').value;
   liveHistory = [];
@@ -485,6 +736,10 @@ $('start-live').onclick = ()=>{
       if (!text?.trim()) return;
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
       liveHistory.push({speaker,text});
+      if (role === 'student') {
+        const attempt = recordAttempt(text);
+        if (attempt.failure) closeExam(attempt.failure,'live');
+      }
     },
     onError:message=>{
       liveState(message);
@@ -533,6 +788,7 @@ $('end-live').onclick = endLive;
 window.addEventListener('pagehide',()=>liveCall?.close());
 $('start').onclick = async()=>{
   if (!prepareNotes()) return;
+  resetOutcome();
   questions = stage.seats.flatMap((id,slot)=>{
     const ch = roster[id], source = sources[slot%sources.length];
     return [{slot,ch,source,question:''},{slot,ch,source,question:'',followUp:true}];
@@ -557,6 +813,7 @@ $('start').onclick = async()=>{
   $('title').focus({preventScroll:true});
 };
 $('restart').onclick = ()=>{
+  resetOutcome();
   show('setup','','','VISTA PREVIA');
   $('title').focus({preventScroll:true});
 };
@@ -565,6 +822,8 @@ $('sound').onclick = ()=>{
   $('sound').setAttribute('aria-pressed',voice);
   $('sound').querySelector('span').textContent = voice ? 'Voz activada' : 'Voz silenciada';
   $('live-audio').muted = !voice;
+  clip.muted = !voice;
+  if (savedSetup || !$('failure').hidden) return;
   if (!voice && !liveCall) stopSpeech(); else if (voice && !$('exam').hidden && !busy) speak();
 };
 $('mic').onclick = ()=>{

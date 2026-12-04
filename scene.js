@@ -402,10 +402,13 @@ if (renderer) {
   let previousSeats = '';
   let beat = -1;
   let accentTime = -10;
+  let lastFrame = 0;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   function frame(now) {
     if (!mount.clientWidth) return;
     const t = now/1000;
+    const gazeBlend = reduce.matches ? 1 : 1-Math.exp(-Math.min(t-lastFrame,.12)*8);
+    lastFrame = t;
     if (currentVenue !== stage.venue) {
       if (currentVenue >= 0) world.remove(rooms[currentVenue]);
       currentVenue = stage.venue;
@@ -444,7 +447,9 @@ if (renderer) {
       const gesture = talking && !reduce.matches ? (.45+.55*Math.sin(t*4.6)) : 0;
       body.position.y = 1.22+.019*idle;
       body.rotation.x = active ? -.065 : .015*idle;
-      head.rotation.y = active ? .04*idle : stage.active < 0 ? .055*idle : (stage.active-i)*.13;
+      const target = active ? stage.lookAt : stage.active;
+      const gaze = target < 0 ? .04*idle : T.MathUtils.clamp((seatPositions[target]-seatPositions[i])*.17,-.63,.63);
+      head.rotation.y = T.MathUtils.lerp(head.rotation.y,gaze-body.parent.rotation.y,gazeBlend);
       head.rotation.x = .035*idle + (reduce.matches ? 0 : .09*gesture-.11*emphasis);
       head.rotation.z = gesture*(ch.type === 'De cero' ? .13 : .05);
       const level = talking ? stage.voiceLevel() : null;

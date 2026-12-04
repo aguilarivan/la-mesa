@@ -3,15 +3,18 @@ import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { aiConfigured, oralTurn } from './oral-ai.js';
 import { createRealtimeCall } from './realtime.js';
+import { demoAudioFiles } from './demo-content.js';
+import { closingAudioFiles } from './exam-outcome.js';
 
 const files = new Map([
   ['/', ['index.html','text/html']], ['/style.css',['style.css','text/css']],
   ['/app.js',['app.js','text/javascript']], ['/characters.js',['characters.js','text/javascript']],
-  ['/live-call.js',['live-call.js','text/javascript']], ['/venues.js',['venues.js','text/javascript']], ['/scene.js',['scene.js','text/javascript']],
+  ['/live-call.js',['live-call.js','text/javascript']], ['/demo-content.js',['demo-content.js','text/javascript']], ['/exam-outcome.js',['exam-outcome.js','text/javascript']], ['/venues.js',['venues.js','text/javascript']], ['/scene.js',['scene.js','text/javascript']],
   ['/mesa.webp',['mesa.webp','image/webp']], ['/plantel.webp',['plantel.webp','image/webp']],
-  ['/plantel-raros.webp',['plantel-raros.webp','image/webp']],
+  ['/plantel-raros.webp',['plantel-raros.webp','image/webp']], ['/escenarios.webp',['escenarios.webp','image/webp']],
   ['/three.module.js',['node_modules/three/build/three.module.js','text/javascript']],
-  ['/three.core.js',['node_modules/three/build/three.core.js','text/javascript']]
+  ['/three.core.js',['node_modules/three/build/three.core.js','text/javascript']],
+  ...[...demoAudioFiles,...closingAudioFiles].map(name=>['/audio/'+name+'.mp3',['audio/'+name+'.mp3','audio/mpeg']])
 ]);
 function readPdf(pdf) {
   return new Promise((resolve,reject)=>{

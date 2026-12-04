@@ -13,7 +13,9 @@ npm ci
 npm start
 ```
 
-Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí uno a tres rivales y elegí un escenario. La mesa 3D muestra tus elecciones a medida que las hacés. **Practicar por texto** funciona sin cuenta ni clave de API. La demo repregunta a partir de tus respuestas con reglas simples.
+Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí uno a tres rivales y elegí un escenario. La mesa 3D muestra tus elecciones a medida que las hacés. **Ver demo** reproduce una escena guionada sobre el ciclo del agua con voces incluidas. **Usar ejemplo** carga los apuntes de ese mismo tema para que lo practiques. **Practicar por texto** funciona sin cuenta ni clave de API. La demo repregunta a partir de tus respuestas con reglas simples.
+
+Un insulto dirigido al examinador o dos intentos seguidos sin respuesta pueden cerrar el oral. La primera traba da lugar a otra oportunidad. La demo por texto distingue frases explícitas como «no sé» de una respuesta que sigue desarrollando el tema.
 
 ## Voz en vivo e IA optativa
 
