@@ -12,7 +12,8 @@ export const sttQuerySchema = z.object({
 export const ttsSchema = z.object({
   profile: profileField,
   character: characterField,
-  text: z.string().trim().min(1).max(1500),
+  // En el modo Aprender se lee la explicación junto con la pregunta.
+  text: z.string().trim().min(1).max(2400),
 });
 
 export type SttQuery = z.infer<typeof sttQuerySchema>;

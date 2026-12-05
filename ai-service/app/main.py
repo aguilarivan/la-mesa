@@ -27,7 +27,7 @@ MAX_AUDIO_BYTES = 10_000_000
 
 class SpeechRequest(BaseModel):
     engine: Literal["edge", "piper"]
-    text: str = Field(min_length=1, max_length=1500)
+    text: str = Field(min_length=1, max_length=2400)
     voice: str | None = Field(default=None, max_length=80, pattern=r"^[A-Za-z0-9_.\-]+$")
     rate: str = Field(default="+0%", pattern=r"^[+-]\d{1,3}%$")
     pitch: str = Field(default="+0Hz", pattern=r"^[+-]\d{1,3}Hz$")

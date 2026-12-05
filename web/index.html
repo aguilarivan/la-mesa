@@ -57,6 +57,15 @@
     <section class="panel venue-panel" id="venue-panel" hidden aria-label="Selección de escenario">
       <div id="venues" class="venues" aria-label="Escenarios disponibles"></div>
       <p id="venue-detail" class="venue-detail"></p>
+      <fieldset class="modes">
+        <legend>Modo</legend>
+        <div class="mode-options">
+          <label><input type="radio" name="mode" value="aprender">Aprender</label>
+          <label><input type="radio" name="mode" value="practicar" checked>Practicar</label>
+          <label><input type="radio" name="mode" value="rendir">Rendir</label>
+        </div>
+        <p id="mode-detail" class="mode-detail"></p>
+      </fieldset>
       <div class="wizard-nav">
         <button id="back-rivals" class="secondary" type="button">Volver</button>
         <div class="launch-buttons">
@@ -75,13 +84,17 @@
     </section>
     <section class="panel turn" id="exam" hidden>
       <div class="material-title"><p class="eyebrow" id="speaker"></p><button class="text-button" id="finish" type="button">Terminar</button></div>
+      <p id="assessment" class="assessment" hidden></p>
       <p id="reaction" class="reaction" hidden></p>
+      <div id="explanation" class="explanation" tabindex="0" aria-label="Explicación" hidden></div>
       <h2 id="question"></h2>
-      <div class="tools"><button class="text-button" id="repeat" type="button">♪ Escuchar pregunta</button><button class="text-button" id="pass" type="button">Pasar</button></div>
-      <label for="answer">Tu respuesta</label>
+      <div class="tools"><button class="text-button" id="repeat" type="button">♪ Escuchar de nuevo</button><button class="text-button" id="hint-button" type="button" aria-expanded="false" aria-controls="hint">Pista</button><button class="text-button" id="pass" type="button">Pasar</button></div>
+      <p id="hint" class="hint" role="status" hidden></p>
+      <label for="answer" id="answer-label">Tu respuesta</label>
       <textarea id="answer" maxlength="2500" rows="5" placeholder="Escribí tu respuesta o respondé con el micrófono…"></textarea>
       <p class="status" id="exam-status" role="status"></p>
-      <div class="actions"><button id="mic" class="secondary" type="button" aria-pressed="false" title="El navegador puede enviar el audio a su proveedor de dictado.">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
+      <div class="actions" id="answer-actions"><button id="mic" class="secondary" type="button" aria-pressed="false" title="El navegador puede enviar el audio a su proveedor de dictado.">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
+      <div class="actions" id="feedback-actions" hidden><button id="next" class="primary" type="button">Seguir</button></div>
       <audio id="voice-audio" hidden></audio>
     </section>
     <section class="panel live" id="live" hidden>
@@ -96,8 +109,9 @@
       <p class="voice-note">Voces generadas por IA. Podés hablar aunque el profe esté hablando.</p>
     </section>
     <section class="panel results" id="results" hidden>
-      <p class="eyebrow">DEVOLUCIÓN DE PRÁCTICA</p>
+      <p class="eyebrow" id="result-eyebrow">DEVOLUCIÓN DE PRÁCTICA</p>
       <h2 id="result-title">Terminaste el oral</h2>
+      <p class="grade" id="result-grade" hidden></p>
       <p class="muted" id="result-summary"></p>
       <div id="review"></div>
       <div id="review-nav" class="review-nav" hidden>

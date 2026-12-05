@@ -29,6 +29,27 @@ function extract(text) {
 let turn = 0, questions = [], answers = [], sources = [], voice = true, utterance, timer, mic, uploadVersion = 0;
 let status = null, profileId = localStorage.getItem('la-mesa:perfil') || '';
 let aiFailed = false, sttFailed = false, ttsFailed = false, busy = false, speechId = 0;
+// Lo que dice ahora el personaje, para leerlo y repetirlo.
+let speech = null, summaryVersion = 0;
+const modes = {
+  aprender:{
+    detail:'Te presentan un fragmento de tus apuntes y te preguntan sobre él. Los que no enseñan te piden que se lo expliques.',
+    exam:['Estás aprendiendo','Escuchá la explicación y respondé con tus palabras.','CLASE EN CURSO'],
+    results:['La clase terminó','Repasá lo que aprendiste junto con tus apuntes.','CLASE FINALIZADA','DEVOLUCIÓN DE LA CLASE','Terminaste la clase']
+  },
+  practicar:{
+    detail:'Preguntas y repreguntas, con pistas y una devolución en cada respuesta.',
+    exam:['Estás practicando','Escuchá la pregunta y respondé con tus palabras.','PRÁCTICA EN CURSO'],
+    results:['La mesa terminó','Revisá tus respuestas junto con tus apuntes.','PRÁCTICA FINALIZADA','DEVOLUCIÓN DE PRÁCTICA','Terminaste la práctica']
+  },
+  rendir:{
+    detail:'Examen sin ayudas. La devolución y una nota orientativa llegan al final.',
+    exam:['Estás rindiendo','Respondé sin ayudas. La devolución llega al final.','EXAMEN EN CURSO'],
+    results:['La mesa terminó','Esta es la devolución de tu examen.','EXAMEN FINALIZADO','DEVOLUCIÓN DEL EXAMEN','Terminaste el examen']
+  }
+};
+let mode = localStorage.getItem('la-mesa:modo');
+if (!modes[mode]) mode = 'practicar';
 let loadingMaterial = false, setupStep = 'material';
 const recorder = new Recorder(transcribe);
 const player = new SpeechPlayer($('voice-audio'));
@@ -112,9 +133,20 @@ function resetMicButton() {
   $('mic').title = server ? 'Grabá tu respuesta: se transcribe con '+serverPiece('stt').label+'.' : 'El navegador puede enviar el audio a su proveedor de dictado.';
   $('mic').setAttribute('aria-pressed','false');
 }
+function renderMode() {
+  document.querySelectorAll('input[name=mode]').forEach(input=>{ input.checked = input.value === mode; });
+  $('mode-detail').textContent = modes[mode].detail;
+}
+document.querySelectorAll('input[name=mode]').forEach(input=>{
+  input.onchange = ()=>{
+    mode = input.value;
+    localStorage.setItem('la-mesa:modo',mode);
+    renderMode();
+  };
+});
 function setBusy(value,message = '') {
   busy = value;
-  for (const id of ['send','pass','finish','repeat','mic','answer']) $(id).disabled = value;
+  for (const id of ['send','pass','finish','repeat','mic','answer','hint-button','next']) $(id).disabled = value;
   $('exam').setAttribute('aria-busy',value);
   $('exam-status').textContent = message;
 }
@@ -276,10 +308,8 @@ $('voice-audio').onpause = $('voice-audio').onended = ()=>{ stage.speaking = fal
 async function speak() {
   stopSpeech();
   stage.beat++;
-  if (!voice) return;
-  const {ch,question,reaction} = questions[turn];
-  if (!question) return;
-  const text = [reaction,question].filter(Boolean).join(' ');
+  if (!voice || !speech?.text) return;
+  const ch = speech.ch, text = speech.text.slice(0,2400);
   if (serverPiece('tts') && !ttsFailed) {
     const id = speechId, character = roster.indexOf(ch);
     try {
@@ -295,7 +325,7 @@ async function speak() {
     } catch (error) {
       if (id !== speechId) return;
       if (error.name === 'NotAllowedError') {
-        $('exam-status').textContent = 'Tocá «Escuchar pregunta» para oír al profe.';
+        $('exam-status').textContent = 'Tocá «Escuchar de nuevo» para oír al profe.';
         return;
       }
       ttsFailed = true;
@@ -319,20 +349,66 @@ function browserSpeak(ch,text) {
   timer = setTimeout(()=>{ if (utterance===line) stopSpeech(); },35000);
   speechSynthesis.speak(line);
 }
+const verdictText = {correcta:'Correcta',incompleta:'Incompleta',incorrecta:'Incorrecta','sin respuesta':'Sin respuesta'};
+// Sin IA, el veredicto sale de las palabras en común con los apuntes, y se dice así.
+const matchText = {correcta:'Coincide con los apuntes',incompleta:'Coincide en parte',incorrecta:'Coincide poco','sin respuesta':'Sin respuesta'};
+const verdictLabel = evaluation=>(evaluation.by === 'ia' ? verdictText : matchText)[evaluation.verdict];
+function renderAssessment(evaluation) {
+  const box = $('assessment');
+  box.hidden = !evaluation;
+  if (!evaluation) return;
+  const chip = node('span',verdictLabel(evaluation));
+  chip.className = 'verdict';
+  chip.dataset.verdict = evaluation.verdict;
+  box.replaceChildren(chip,...(evaluation.missing ? [node('span','Te faltó: '+evaluation.missing)] : []));
+}
+// Respuesta: se escribe o se dicta. Devolución: se lee la corrección y se sigue.
+function examStep(step) {
+  const feedback = step === 'feedback';
+  $('exam').dataset.step = step;
+  for (const id of ['answer-label','answer','answer-actions','pass']) $(id).hidden = feedback;
+  $('feedback-actions').hidden = !feedback;
+  $('hint-button').hidden = feedback || mode === 'rendir';
+  $('hint').hidden = true;
+  $('hint-button').setAttribute('aria-expanded','false');
+}
 function openTurn() {
-  const {ch,question,slot,reaction,followUp} = questions[turn];
+  const {ch,question,slot,reaction,followUp,explanation,assessment} = questions[turn];
+  examStep('answer');
   stage.active = slot;
-  $('speaker').textContent = ch.name + ' · ' + (followUp ? 'Repregunta' : ch.type);
+  const role = followUp ? 'Repregunta' : explanation ? (ch.teaches ? 'Explica' : 'Te consulta') : ch.type;
+  $('speaker').textContent = ch.name + ' · ' + role;
   $('question').textContent = question;
   $('round-label').textContent = 'PREGUNTA '+(turn+1)+' / '+questions.length;
   $('scene-caption').textContent = ch.name + ' tiene la palabra.';
   $('answer').value = '';
   $('exam-status').textContent = '';
+  renderAssessment(mode === 'rendir' ? null : assessment);
   $('reaction').hidden = !reaction;
   $('reaction').textContent = reaction || '';
+  $('explanation').hidden = !explanation;
+  $('explanation').textContent = explanation || '';
+  $('explanation').scrollTop = 0;
   renderCast();
-  // Cada personaje lee su pregunta con su voz, salvo que la voz esté silenciada.
+  // Cada personaje lee lo suyo con su voz, salvo que la voz esté silenciada.
+  speech = {ch,text:[reaction,explanation,question].filter(Boolean).join(' ')};
   if (voice) speak();
+}
+/** La corrección o devolución de una respuesta, antes de pasar al siguiente fragmento. */
+function showFeedback(item,answer) {
+  examStep('feedback');
+  stage.active = item.slot;
+  $('speaker').textContent = item.ch.name+' · '+(mode === 'aprender' ? 'Corrección' : 'Devolución');
+  renderAssessment(answer.evaluation);
+  $('reaction').hidden = true;
+  $('explanation').hidden = true;
+  $('question').textContent = answer.feedback;
+  $('exam-status').textContent = questions[turn] ? '' : 'Era la última pregunta.';
+  $('next').textContent = questions[turn] ? 'Seguir' : 'Ver la devolución';
+  renderCast();
+  speech = {ch:item.ch,text:answer.feedback};
+  if (voice) speak();
+  $('next').focus({preventScroll:true});
 }
 function stopMic() {
   recorder.cancel();
@@ -341,28 +417,103 @@ function stopMic() {
   session?.abort();
   resetMicButton();
 }
-function finish() {
+const score = {correcta:1,incompleta:.5,incorrecta:0,'sin respuesta':0};
+function topicResults(done) {
+  const topics = new Map();
+  for (const {item,answer} of done) {
+    const entry = topics.get(item.source.topic) || {topic:item.source.topic,ok:true,missing:new Set()};
+    if (answer.evaluation.verdict !== 'correcta') entry.ok = false;
+    if (answer.evaluation.missing) entry.missing.add(answer.evaluation.missing);
+    topics.set(item.source.topic,entry);
+  }
+  return [...topics.values()];
+}
+function localSummary(done,topics) {
+  const good = done.filter(({answer})=>answer.evaluation.verdict === 'correcta').length;
+  const comment = !done.some(({answer})=>answer.value) ? 'No llegaste a responder. Probá de nuevo, aunque sea con lo que recuerdes.' :
+    good === done.length ? 'Respondiste bien todas las preguntas.' :
+    good ? 'Respondiste bien '+good+' de '+done.length+' preguntas. Repasá los temas marcados antes de la próxima mesa.' :
+    'Todavía no respondiste bien ninguna pregunta. Volvé a los apuntes y probá el modo Aprender.';
+  const suggestions = topics.filter(topic=>!topic.ok).slice(0,3).map(topic=>topic.missing.size ?
+    'Repasá «'+topic.topic+'»: te faltó '+[...topic.missing].map(term=>'«'+term+'»').join(', ')+'.' :
+    'Explicá «'+topic.topic+'» en voz alta, sin mirar los apuntes.');
+  return {comment,suggestions};
+}
+async function requestSummary(done) {
+  try {
+    const response = await fetch('/ai/summary',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({profile:profileId,mode,items:done.map(({item,answer})=>({
+        character:roster.indexOf(item.ch),topic:item.source.topic,question:item.question,
+        answer:answer.value,verdict:answer.evaluation.verdict,missing:answer.evaluation.missing
+      }))})
+    });
+    if (!response.ok) throw Error('IA no disponible');
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+function summaryPages({comment,suggestions},topics) {
+  const good = topics.filter(topic=>topic.ok).map(topic=>topic.topic);
+  const review = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
+  return [
+    {label:'Comentario de la mesa',text:comment},
+    ...(good.length ? [{label:'Dominaste',text:good.join('\n')}] : []),
+    ...(review.length ? [{label:'Para repasar',text:review.join('\n')}] : []),
+    ...(suggestions.length ? [{label:'Sugerencias',text:suggestions.map(item=>'• '+item).join('\n')}] : [])
+  ];
+}
+function answerPages({item,answer}) {
+  const {evaluation} = answer;
+  const criteria = evaluation.criteria?.map((met,i)=>(met ? '✓ ' : '✗ ')+item.ch.rubric[i]).join('\n');
+  const detail = [answer.feedback,evaluation.missing && 'Te faltó: '+evaluation.missing,criteria].filter(Boolean).join('\n');
+  return [
+    ...(item.explanation ? [{label:item.ch.name+' · Explicación',text:item.explanation}] : []),
+    {label:item.ch.name+' · Pregunta',text:item.question},
+    {label:'Tu respuesta'+(answer.usedHint ? ' · con pista' : ''),text:answer.value || 'Sin respuesta.'},
+    {label:'Evaluación · '+verdictLabel(evaluation),text:detail || 'Pasaste la pregunta.'},
+    {label:'Extracto de tus apuntes',text:item.source.quote}
+  ];
+}
+async function finish() {
   stopMic();
   stopSpeech();
   stage.active = -1;
   renderCast();
-  show('results','La mesa terminó','Revisá tus respuestas junto con los apuntes.','EXAMEN FINALIZADO');
+  const [title,subtitle,sceneStatus,eyebrow,heading] = modes[mode].results;
+  show('results',title,subtitle,sceneStatus);
+  $('result-eyebrow').textContent = eyebrow;
+  $('result-title').textContent = heading;
   $('round-label').textContent = 'DEVOLUCIÓN';
-  $('scene-caption').textContent = 'La mesa cerró el examen.';
-  const answered = answers.filter(a=>a.value).length;
-  $('result-summary').textContent = answered+(answered===1 ? ' respuesta. ' : ' respuestas. ')+'Revisá lo que dijiste y comparalo con el material.';
-  const content = questions.slice(0,answers.length).flatMap(({source,ch,question},i)=>{
-    const result = answers[i];
-    const reflection = result.feedback || (result.value ? (result.matches.length ?
-      'Términos en común: '+result.matches.join(', ') : 'Sin coincidencias de términos. Compará las ideas con el extracto.') : '');
-    return [
-      {label:ch.name+' · Pregunta',text:question},
-      {label:'Tu respuesta',text:result.value || 'Sin respuesta.'},
-      ...(reflection ? [{label:'Devolución',text:reflection}] : []),
-      {label:'Extracto de tus apuntes',text:source.quote}
-    ];
-  });
-  setReview(content);
+  $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
+  const done = questions.slice(0,answers.length).map((item,i)=>({item,answer:answers[i]}));
+  const topics = topicResults(done);
+  const answered = done.filter(({answer})=>answer.value).length;
+  // Nota orientativa: promedio de los veredictos, con correcta 1 e incompleta ½.
+  const points = done.reduce((sum,{answer})=>sum+score[answer.evaluation.verdict],0);
+  const grade = done.length ? Math.max(1,Math.round(10*points/done.length)) : 0;
+  $('result-grade').hidden = mode !== 'rendir' || !done.length;
+  $('result-grade').replaceChildren(document.createTextNode(String(grade)),node('small','/10'),node('span','Nota orientativa'));
+  const byRules = done.some(({answer})=>answer.value && answer.evaluation.by !== 'ia');
+  const base = answered+(answered === 1 ? ' respuesta' : ' respuestas')+' sobre '+topics.length+(topics.length === 1 ? ' tema.' : ' temas.')+
+    (byRules ? ' Sin IA, la evaluación compara tus palabras con las de tus apuntes.' : '');
+  $('result-summary').textContent = base;
+  const version = ++summaryVersion;
+  // Cuando llega el comentario de la IA, se reemplaza sin mover la página que se está leyendo.
+  const render = (summary,keepPage)=>{
+    const index = keepPage ? reviewIndex : 0;
+    setReview([...summaryPages(summary,topics),...done.flatMap(answerPages)]);
+    reviewIndex = Math.min(index,reviewPages.length-1);
+    renderReview();
+  };
+  render(localSummary(done,topics),false);
+  if (!usesAi() || !answered) return;
+  $('result-summary').textContent = base+' La mesa está escribiendo su comentario…';
+  const summary = await requestSummary(done);
+  if (version !== summaryVersion || $('results').hidden) return;
+  $('result-summary').textContent = base;
+  if (summary) render(summary,true);
 }
 let reviewPages = [], reviewIndex = 0;
 function setReview(content) {
@@ -416,7 +567,8 @@ async function requestTurn(item,phase,answer = '') {
       method:'POST',
       headers:{'Content-Type':'application/json'},
       body:JSON.stringify({
-        profile:profileId, phase, character:roster.indexOf(item.ch),
+        profile:profileId, mode, phase, character:roster.indexOf(item.ch),
+        topic:item.source.topic, passage:item.source.quote,
         notes:relatedNotes(item.source,answer),
         history:answers.map((entry,i)=>({teacher:questions[i].ch.name,question:questions[i].question,answer:entry.value})),
         question:item.question || '', answer
@@ -430,15 +582,65 @@ async function requestTurn(item,phase,answer = '') {
     return null;
   }
 }
+// La palabra tal como aparece en los apuntes, para una clave normalizada.
+function termFor(source,key) {
+  return key ? source.quote.match(/\p{L}+/gu)?.find(word=>words(word)[0]===key) : undefined;
+}
 function localFollowUp(item,value,matches) {
   const topic = '«'+item.source.topic+'»';
   if (!value) return 'Probemos por otro lado. ¿Qué idea básica podés contarme sobre '+topic+'?';
   const parts = value.split(/\s+/);
   const excerpt = parts.slice(0,18).join(' ').replace(/[.!?]+$/,'');
   const missing = item.source.keys.find(word=>!matches.includes(word));
-  const originalTerm = item.source.quote.match(/\p{L}+/gu)?.find(word=>words(word)[0]===missing);
   const lead = 'Dijiste «'+excerpt+(parts.length>18 ? '…»' : '»')+'. ';
-  return lead + item.ch.followUp(topic,originalTerm);
+  return lead + item.ch.followUp(topic,termFor(item.source,missing));
+}
+// Sin IA: cuántas de las primeras palabras clave del fragmento usó la respuesta.
+function localEvaluation(item,matches) {
+  const keys = item.source.keys.slice(0,8);
+  const ratio = keys.filter(key=>matches.includes(key)).length/Math.min(keys.length,5);
+  const verdict = ratio >= .6 ? 'correcta' : ratio >= .25 ? 'incompleta' : 'incorrecta';
+  const missing = verdict === 'correcta' ? '' : termFor(item.source,keys.find(key=>!matches.includes(key))) || '';
+  return {verdict,missing,by:'reglas'};
+}
+function evaluate(item,value,matches,outcome) {
+  if (!value) return {verdict:'sin respuesta',missing:'',by:'reglas'};
+  return outcome?.evaluation ? {...outcome.evaluation,by:'ia'} : localEvaluation(item,matches);
+}
+function localFeedback(item,{verdict,missing}) {
+  const topic = '«'+item.source.topic+'»';
+  const text = verdict === 'correcta' ? 'Bien: tu respuesta usa las ideas de tus apuntes sobre '+topic+'.' :
+    verdict === 'incompleta' ? 'Vas bien, pero te faltó '+(missing ? '«'+missing+'»' : 'una parte de la idea')+'.' :
+    'Revisá '+topic+': tu respuesta casi no coincide con tus apuntes.';
+  // En el modo Aprender, la corrección vuelve a la idea correcta.
+  return mode === 'aprender' && verdict !== 'correcta' ? text+' Tus apuntes dicen: «'+item.source.quote+'»' : text;
+}
+function localHint(item) {
+  const said = item.followUp ? answers.at(-1)?.matches || [] : [];
+  const keys = item.source.keys.slice(0,8).filter(key=>!said.includes(key));
+  const terms = [...new Set(keys.map(key=>termFor(item.source,key)).filter(Boolean))].slice(0,2);
+  return terms.length ? 'Pensá en '+terms.map(term=>'«'+term+'»').join(' y ')+'.' : 'Volvé a la idea central de «'+item.source.topic+'».';
+}
+function applyOpening(item,opening) {
+  item.question = opening?.question || item.ch.ask(item.source.topic);
+  item.hint = opening?.hint || '';
+  if (mode === 'aprender') item.explanation = opening?.explanation || item.ch.intro+' «'+item.source.quote+'»';
+}
+/** Abre el turno siguiente, que empieza con un fragmento nuevo, o cierra la mesa. */
+async function advance() {
+  const next = questions[turn];
+  if (!next) {
+    finish();
+    return;
+  }
+  setBusy(true,usesAi() ? next.ch.name+' está preparando '+(mode === 'aprender' ? 'la explicación…' : 'la pregunta…') : '');
+  try {
+    applyOpening(next,await requestTurn(next,'apertura'));
+    openTurn();
+  } finally {
+    setBusy(false);
+    if (aiFailed && !$('exam').hidden) $('exam-status').textContent = 'Se cortó la IA. Seguimos con repreguntas locales.';
+  }
 }
 async function submit(passed) {
   if (busy) return;
@@ -454,28 +656,40 @@ async function submit(passed) {
   const matches = item.source.keys.filter(word=>said.has(word));
   const next = questions[turn+1];
   const willFollow = next?.followUp;
+  let showCorrection = false;
   setBusy(true,usesAi() ? item.ch.name+' está pensando…' : '');
   try {
     const outcome = willFollow || value ? await requestTurn(item,willFollow ? 'repregunta' : 'devolución',value) : null;
-    answers.push({value,matches,feedback:value ? outcome?.feedback : ''});
+    const evaluation = evaluate(item,value,matches,outcome);
+    const feedback = value ? outcome?.feedback || localFeedback(item,evaluation) : '';
+    answers.push({value,matches,feedback,evaluation,usedHint:Boolean(item.hintShown)});
     turn++;
-    if (!next) {
-      finish();
-      return;
-    }
     if (willFollow) {
       next.question = outcome?.question || localFollowUp(item,value,matches);
-      next.reaction = outcome?.feedback || '';
-    } else {
-      const opening = await requestTurn(next,'apertura');
-      next.question = opening?.question || next.ch.ask(next.source.topic);
-    }
-    openTurn();
+      next.hint = outcome?.hint || '';
+      // En el modo Rendir, la devolución espera al final.
+      next.reaction = mode === 'rendir' ? '' : feedback;
+      next.assessment = mode === 'rendir' || !value ? null : evaluation;
+      openTurn();
+    } else showCorrection = mode !== 'rendir' && Boolean(value);
   } finally {
     setBusy(false);
     if (aiFailed && !$('exam').hidden) $('exam-status').textContent = 'Se cortó la IA. Seguimos con repreguntas locales.';
   }
+  if (showCorrection) showFeedback(item,answers.at(-1));
+  else if (!willFollow) advance();
 }
+$('hint-button').onclick = ()=>{
+  const item = questions[turn];
+  if (!item) return;
+  item.hint ||= localHint(item);
+  item.hintShown = true;
+  const open = $('hint').hidden;
+  $('hint').hidden = !open;
+  $('hint').textContent = item.hint;
+  $('hint-button').setAttribute('aria-expanded',String(open));
+};
+$('next').onclick = ()=>advance();
 function setMaterial(value,label) {
   $('material').value = value.slice(0,200000);
   $('file-label').textContent = label;
@@ -626,6 +840,10 @@ function endLive() {
   stage.speaking = false;
   renderCast();
   show('results','La mesa terminó','Podés revisar lo que se habló en la llamada.','EXAMEN FINALIZADO');
+  summaryVersion++;
+  $('result-eyebrow').textContent = 'VOZ EN VIVO';
+  $('result-title').textContent = 'Terminó la charla';
+  $('result-grade').hidden = true;
   $('round-label').textContent = 'REGISTRO DE LA CHARLA';
   $('scene-caption').textContent = 'La mesa cerró el examen.';
   $('result-summary').textContent = liveHistory.length ? 'La transcripción se genera durante la llamada.' : 'La sesión terminó sin una transcripción.';
@@ -638,7 +856,10 @@ window.addEventListener('pagehide',()=>liveCall?.close());
 $('start').onclick = async()=>{
   if (!prepareNotes()) return;
   questions = stage.seats.flatMap((id,slot)=>{
-    const ch = roster[id], source = sources[slot%sources.length];
+    const ch = roster[id];
+    // Aprender: dos fragmentos por personaje, cada uno con su explicación y su corrección.
+    if (mode === 'aprender') return [0,1].map(i=>({slot,ch,source:sources[(slot*2+i)%sources.length],question:''}));
+    const source = sources[slot%sources.length];
     return [{slot,ch,source,question:''},{slot,ch,source,question:'',followUp:true}];
   });
   turn = 0;
@@ -648,15 +869,11 @@ $('start').onclick = async()=>{
   await modeReady;
   updateMode();
   $('start').disabled = false;
-  show('exam','Estás rindiendo','Escuchá la pregunta y respondé con tus palabras.','EXAMEN EN CURSO');
+  show('exam',...modes[mode].exam);
+  for (const id of ['assessment','reaction','explanation']) $(id).hidden = true;
   $('question').textContent = '';
-  $('reaction').hidden = true;
-  setBusy(true,'La mesa está preparando la primera pregunta…');
-  const first = questions[0];
-  const opening = await requestTurn(first,'apertura');
-  first.question = opening?.question || first.ch.ask(first.source.topic);
-  setBusy(false);
-  openTurn();
+  examStep('answer');
+  await advance();
   if (aiFailed) $('exam-status').textContent = 'La IA no respondió. Seguimos con repreguntas locales.';
   $('title').focus({preventScroll:true});
 };
@@ -753,7 +970,7 @@ $('mic').onclick = ()=>{
   }
 };
 $('repeat').onclick = ()=>{
-  if (!voice || !window.speechSynthesis) {
+  if (!voice || (!serverPiece('tts') && !window.speechSynthesis)) {
     $('exam-status').textContent = voice ? 'Este navegador no lee por voz.' : 'Activá la voz para escuchar.';
     return;
   }
@@ -765,4 +982,5 @@ $('send').onclick = ()=>submit(false);
 $('finish').onclick = finish;
 renderRoster();
 renderVenues();
+renderMode();
 show('setup','','','VISTA PREVIA');
