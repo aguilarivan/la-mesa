@@ -11,6 +11,7 @@
     "dev": "npm run start:dev --workspace api",
     "build": "npm run build --workspace api",
     "test": "npm test --workspace api",
+    "test:web": "playwright test",
     "lint": "npm run lint --workspace api",
     "ai:instalar": "node scripts/ai-service.mjs instalar",
     "ai:voz": "node scripts/ai-service.mjs voz",
@@ -23,5 +24,8 @@
   },
   "engines": {
     "node": ">=22.15"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
   }
 }

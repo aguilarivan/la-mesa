@@ -10,3 +10,5 @@ dist/
 ai-service/voices/*.onnx
 ai-service/voices/*.onnx.json
 ai-service/data/
+test-results/
+playwright-report/
