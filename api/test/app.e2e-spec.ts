@@ -183,7 +183,9 @@ describe('POST /ai/turn', () => {
       .send(turn({ profile: 'nube' }));
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
+      explanation: '',
       question: 'Definí memoria de trabajo.',
+      hint: '',
       feedback: '',
     });
     expect(http.calls[0].url).toBe(
@@ -191,11 +193,51 @@ describe('POST /ai/turn', () => {
     );
   });
 
+  it('en aprender pide la explicación del fragmento', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' }, () =>
+      json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                explanation: 'Guarda datos por poco tiempo.',
+                question: '¿Cuánto dura?',
+                hint: 'Pensá en un cálculo mental.',
+              }),
+            },
+          },
+        ],
+      }),
+    );
+    const response = await api()
+      .post('/ai/turn')
+      .send(turn({ profile: 'nube', mode: 'aprender' }));
+    expect(response.body).toEqual({
+      explanation: 'Guarda datos por poco tiempo.',
+      question: '¿Cuánto dura?',
+      hint: 'Pensá en un cálculo mental.',
+      feedback: '',
+    });
+    const sent = JSON.parse(http.calls[0].init.body as string);
+    expect(
+      Object.keys(sent.response_format.json_schema.schema.properties),
+    ).toEqual(['explanation', 'question', 'hint']);
+  });
+
   it('en local pregunta con Ollama', async () => {
     await start({}, () =>
       json({
         message: {
-          content: '{"question":"¿Y eso por qué?","feedback":"Bien."}',
+          content: JSON.stringify({
+            evaluation: {
+              verdict: 'correcta',
+              missing: '',
+              criteria: [true, true, true],
+            },
+            feedback: 'Bien.',
+            question: '¿Y eso por qué?',
+            hint: 'Pensá en el recreo.',
+          }),
         },
       }),
     );
@@ -203,19 +245,26 @@ describe('POST /ai/turn', () => {
       .post('/ai/turn')
       .send(turn({ profile: 'local', phase: 'repregunta' }));
     expect(response.body).toEqual({
+      explanation: '',
       question: '¿Y eso por qué?',
+      hint: 'Pensá en el recreo.',
       feedback: 'Bien.',
+      evaluation: {
+        verdict: 'correcta',
+        missing: '',
+        criteria: [true, true, true],
+      },
     });
     expect(http.calls[0].url).toBe('http://127.0.0.1:11434/api/chat');
   });
 
   it('rechaza datos inválidos', async () => {
     await start();
-    const response = await api()
-      .post('/ai/turn')
-      .send(turn({ phase: 'cualquiera' }));
-    expect(response.status).toBe(400);
-    expect(response.body).toEqual({ error: 'Consulta inválida.' });
+    for (const changes of [{ phase: 'cualquiera' }, { mode: 'dormir' }]) {
+      const response = await api().post('/ai/turn').send(turn(changes));
+      expect(response.status).toBe(400);
+      expect(response.body).toEqual({ error: 'Consulta inválida.' });
+    }
   });
 
   it('rechaza un perfil que no existe', async () => {
@@ -234,6 +283,54 @@ describe('POST /ai/turn', () => {
       .set('Content-Type', 'text/plain')
       .send('hola');
     expect(response.status).toBe(415);
+  });
+});
+
+describe('POST /ai/summary', () => {
+  it('devuelve el comentario final y las sugerencias', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' }, () =>
+      json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                comment: 'Definiste bien la memoria de trabajo.',
+                suggestions: ['Repasá la interferencia.'],
+              }),
+            },
+          },
+        ],
+      }),
+    );
+    const response = await api()
+      .post('/ai/summary')
+      .send({
+        profile: 'nube',
+        mode: 'rendir',
+        items: [
+          {
+            character: 0,
+            topic: 'Memoria de trabajo',
+            question: '¿Qué es?',
+            answer: 'Guarda datos un rato.',
+            verdict: 'correcta',
+            missing: '',
+          },
+        ],
+      });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({
+      comment: 'Definiste bien la memoria de trabajo.',
+      suggestions: ['Repasá la interferencia.'],
+    });
+  });
+
+  it('pide al menos una respuesta', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' });
+    const response = await api()
+      .post('/ai/summary')
+      .send({ profile: 'nube', items: [] });
+    expect(response.status).toBe(400);
   });
 });
 
