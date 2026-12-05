@@ -31,7 +31,6 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - 🟡 Personajes definidos en datos (`web/characters.json`): ficha, aspecto y voces. Las repreguntas locales (`localFollowUp`) y dos gestos de la mesa 3D siguen en el código.
 - ⬜ Rol "docente": personajes que primero explican y después preguntan
 - ⬜ Rúbrica de evaluación propia de cada personaje
-- ⬜ Cambiar el tipo "Hija de puta" de la Dra. Vega por un texto apto para estudiantes (también lo usa `scene.js` para un gesto)
 
 ## 3. Entrada de voz (STT)
 
@@ -85,14 +84,14 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 
 ## 7. Configuración de modos
 
-Cada pieza (STT, LLM, TTS) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto se configura en `.env` y cada estudiante lo puede cambiar desde la interfaz.
+Cada pieza (STT, LLM, TTS) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto es `nube` (OpenAI); se cambia con `PROFILE` en `.env` y cada estudiante lo puede cambiar desde la interfaz.
 
 | Perfil | STT | LLM | TTS | Internet | Costo |
 |---|---|---|---|---|---|
-| `demo` | Navegador | Reglas | Navegador | Según el navegador | Gratis |
+| `nube` (por defecto) | OpenAI | OpenAI | OpenAI TTS | Sí | De pago por uso |
 | `local` | faster-whisper | Ollama | Piper | Solo para descargar modelos | Gratis (requiere buena CPU o GPU) |
 | `local-edge` | faster-whisper | Ollama | Edge TTS | Sí (TTS) | Gratis |
-| `nube` | OpenAI | OpenAI | OpenAI TTS | Sí | De pago por uso |
+| `demo` | Navegador | Reglas | Navegador | Según el navegador | Gratis |
 | `personalizado` | `STT_PROVIDER` | `LLM_PROVIDER` | `TTS_PROVIDER` | Según la combinación | Según la combinación |
 | Voz en vivo | OpenAI Realtime (voz a voz) | — | — | Sí | El más caro |
 
@@ -128,4 +127,7 @@ Cada pieza (STT, LLM, TTS) tiene su proveedor y hay perfiles predefinidos. El pe
 - ⬜ CI en GitHub Actions
 - ⬜ Probar de punta a punta con los motores reales (Whisper, Piper, Edge TTS, Ollama y OpenAI). Los tests usan motores simulados.
 - ⬜ Verificar los nombres de modelos configurados (`gpt-transcribe`, `gpt-realtime-2.1-mini`)
-- ⬜ Para uso por terceros: login, cuotas por usuario, HTTPS y política de datos
+
+## Fuera de alcance
+
+- Cuentas, registro y login: La Mesa es para uso local, en la computadora de cada estudiante.

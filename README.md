@@ -12,10 +12,13 @@ Necesitás Node.js 22.15 o posterior y un navegador con WebGL para ver la mesa a
 git clone https://github.com/aguilarivan/la-mesa.git
 cd la-mesa
 npm ci
+npm run configurar-voz
 npm start
 ```
 
-Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** elegís el perfil: **Demo sin IA** funciona sin cuenta ni clave y repregunta a partir de tus respuestas con reglas simples. Tocá **Practicar por texto** para empezar.
+La Mesa usa OpenAI por defecto. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
+
+Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil. Tocá **Practicar por texto** para empezar.
 
 En cada turno, el personaje dice su pregunta en voz alta, junto con su reacción a tu respuesta anterior. Podés silenciarlo con **♪ Voz activada**. Para responder, escribí o tocá **Hablar** y después **Terminar de hablar**. La transcripción aparece en el cuadro para que la revises antes de tocar **Responder**.
 
@@ -25,10 +28,10 @@ Cada perfil define quién escucha tu respuesta (STT), quién arma la siguiente p
 
 | Perfil | Escucha | Pregunta | Habla | Qué necesitás |
 |---|---|---|---|---|
-| Demo sin IA | Dictado del navegador | Reglas simples | Voz del navegador | Nada |
+| Nube (OpenAI), por defecto | OpenAI | OpenAI | OpenAI | Una clave de la API de OpenAI, de pago |
 | Local | Whisper | Ollama | Piper | Python, el servicio de voz y Ollama |
 | Local + Edge | Whisper | Ollama | Edge TTS | Lo mismo que Local, más internet para la voz |
-| Nube (OpenAI) | OpenAI | OpenAI | OpenAI | Una clave de la API de OpenAI, de pago |
+| Demo sin IA | Dictado del navegador | Reglas simples | Voz del navegador | Nada |
 
 El selector marca como «incompleto» un perfil al que le falta una pieza y muestra el motivo. Mientras tanto, el navegador resuelve esa pieza, o las reglas simples si falta el modelo de lenguaje. **Cómo activar cada perfil** resume estos pasos dentro de la app.
 
@@ -56,6 +59,8 @@ Igual que Local, pero la voz sale de Edge TTS, el servicio de lectura en voz alt
 
 ### Nube (OpenAI)
 
+Es el perfil que aparece elegido al abrir. Para que aparezca otro, indicalo en `PROFILE`.
+
 1. Creá una [clave de la API de OpenAI](https://platform.openai.com/api-keys). El uso de la API puede generar cargos en tu cuenta.
 2. Ejecutá `npm run configurar-voz` en una terminal local. El asistente necesita Python 3 y guarda la clave en `.env` sin mostrarla. También podés copiar `.env.example` a `.env` y editarlo.
 3. Recargá La Mesa y elegí **Nube (OpenAI)**.
@@ -72,7 +77,7 @@ LLM_PROVIDER=openai
 TTS_PROVIDER=edge
 ```
 
-Con esas variables aparece el perfil **Personalizado**. `PROFILE` elige qué perfil aparece seleccionado al abrir. Los modelos y las demás opciones están en [`.env.example`](.env.example).
+Con esas variables aparece el perfil **Personalizado**. Para que aparezca elegido al abrir, sumá `PROFILE=personalizado`. Los modelos y las demás opciones están en [`.env.example`](.env.example).
 
 ## Cómo está hecho
 

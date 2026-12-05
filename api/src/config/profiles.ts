@@ -63,16 +63,14 @@ export function availableProfiles(settings: Settings): Profile[] {
   ];
 }
 
+/** El perfil que indica PROFILE o, si no hay uno válido, el de OpenAI. */
 export function defaultProfileId(
   settings: Settings,
   profiles: Profile[],
 ): string {
-  if (profiles.some((profile) => profile.id === settings.profile)) {
-    return settings.profile!;
-  }
-  return profiles.some((profile) => profile.id === 'personalizado')
-    ? 'personalizado'
-    : 'demo';
+  return profiles.some((profile) => profile.id === settings.profile)
+    ? settings.profile!
+    : 'nube';
 }
 
 /** Valores mal escritos en el `.env`, para avisar al arrancar. */
@@ -86,7 +84,22 @@ export function configWarnings(settings: Settings): string[] {
   check('STT_PROVIDER', sttIds, settings.custom.stt);
   check('LLM_PROVIDER', llmIds, settings.custom.llm);
   check('TTS_PROVIDER', ttsIds, settings.custom.tts);
-  const profiles = availableProfiles(settings).map((profile) => profile.id);
-  check('PROFILE', profiles, settings.profile);
+  const profiles = availableProfiles(settings);
+  check(
+    'PROFILE',
+    profiles.map((profile) => profile.id),
+    settings.profile,
+  );
+  const preferred = profiles.find(
+    (profile) => profile.id === defaultProfileId(settings, profiles),
+  );
+  const usesOpenAi =
+    preferred &&
+    [preferred.stt, preferred.llm, preferred.tts].includes('openai');
+  if (usesOpenAi && !settings.openai.key) {
+    warnings.push(
+      `El perfil «${preferred.label}» usa OpenAI y falta OPENAI_API_KEY: ejecutá «npm run configurar-voz». Mientras tanto se usan el navegador y las repreguntas por reglas.`,
+    );
+  }
   return warnings;
 }

@@ -9,7 +9,7 @@ const settingsWith = (env: Record<string, string>) =>
   SettingsService.fromEnv(env).current();
 
 describe('perfiles', () => {
-  it('ofrece los perfiles fijos y usa demo si no se configuró nada', () => {
+  it('ofrece los perfiles fijos y usa el de OpenAI si no se configuró nada', () => {
     const settings = settingsWith({});
     const profiles = availableProfiles(settings);
     expect(profiles.map((profile) => profile.id)).toEqual([
@@ -18,17 +18,17 @@ describe('perfiles', () => {
       'local-edge',
       'nube',
     ]);
-    expect(defaultProfileId(settings, profiles)).toBe('demo');
+    expect(defaultProfileId(settings, profiles)).toBe('nube');
   });
 
   it('respeta PROFILE', () => {
-    const settings = settingsWith({ PROFILE: 'nube' });
+    const settings = settingsWith({ PROFILE: 'demo' });
     expect(defaultProfileId(settings, availableProfiles(settings))).toBe(
-      'nube',
+      'demo',
     );
   });
 
-  it('arma «personalizado» con los proveedores del .env y lo usa por defecto', () => {
+  it('arma «personalizado» con los proveedores del .env', () => {
     const settings = settingsWith({
       STT_PROVIDER: 'whisper',
       LLM_PROVIDER: 'openai',
@@ -41,7 +41,8 @@ describe('perfiles', () => {
       llm: 'openai',
       tts: 'edge',
     });
-    expect(defaultProfileId(settings, profiles)).toBe('personalizado');
+    // Para elegirlo al abrir hace falta PROFILE=personalizado.
+    expect(defaultProfileId(settings, profiles)).toBe('nube');
   });
 
   it('completa «personalizado» con el navegador y avisa los valores mal escritos', () => {
@@ -54,6 +55,17 @@ describe('perfiles', () => {
     expect(configWarnings(settings)).toEqual([
       expect.stringContaining('STT_PROVIDER=wisper'),
       expect.stringContaining('PROFILE=nubes'),
+      expect.stringContaining('falta OPENAI_API_KEY'),
     ]);
+  });
+
+  it('avisa la falta de clave solo si el perfil por defecto usa OpenAI', () => {
+    expect(configWarnings(settingsWith({}))).toEqual([
+      expect.stringContaining('npm run configurar-voz'),
+    ]);
+    expect(configWarnings(settingsWith({ OPENAI_API_KEY: 'sk-test' }))).toEqual(
+      [],
+    );
+    expect(configWarnings(settingsWith({ PROFILE: 'local' }))).toEqual([]);
   });
 });

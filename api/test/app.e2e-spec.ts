@@ -98,10 +98,10 @@ describe('seguridad y archivos', () => {
 });
 
 describe('GET /ai/status', () => {
-  it('sin configuración propone demo y explica qué falta', async () => {
+  it('sin configuración propone OpenAI y explica qué falta', async () => {
     await start();
     const { body } = await api().get('/ai/status').expect(200);
-    expect(body.defaultProfile).toBe('demo');
+    expect(body.defaultProfile).toBe('nube');
     expect(body.live).toEqual({
       available: false,
       reason: expect.stringContaining('OPENAI_API_KEY'),
@@ -159,7 +159,9 @@ describe('GET /ai/status', () => {
 describe('POST /ai/turn', () => {
   it('en demo avisa que las repreguntas son del navegador', async () => {
     await start();
-    const response = await api().post('/ai/turn').send(turn());
+    const response = await api()
+      .post('/ai/turn')
+      .send(turn({ profile: 'demo' }));
     expect(response.status).toBe(409);
   });
 
@@ -352,7 +354,11 @@ describe('POST /tts', () => {
   it('en demo deja la voz al navegador', async () => {
     await start();
     expect(
-      (await api().post('/tts').send({ character: 0, text: 'Hola.' })).status,
+      (
+        await api()
+          .post('/tts')
+          .send({ profile: 'demo', character: 0, text: 'Hola.' })
+      ).status,
     ).toBe(409);
   });
 });
