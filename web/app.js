@@ -148,7 +148,8 @@ function renderCast() {
 function describeRival(id) {
   const rival = roster[id];
   $('rival-name').textContent = rival.name+' · '+rival.type;
-  $('rival-detail').textContent = rival.description;
+  $('rival-detail').textContent = rival.description+(rival.teaches ?
+    ' En el modo Aprender, te explica antes de preguntar.' : ' En el modo Aprender, te pide que le expliques vos.');
 }
 function renderRoster() {
   $('selection-count').textContent = stage.seats.length + ' de 3';
@@ -170,7 +171,13 @@ function renderRoster() {
     const bio = node('span');
     bio.className = 'rival-bio';
     bio.append(node('strong',ch.name),node('span',ch.type),node('small',ch.description));
-    const choice = button([portrait,bio],ch.name,position >= 0,()=>toggleRival(id));
+    const body = [portrait,bio];
+    if (ch.teaches) {
+      const tag = node('span','Enseña');
+      tag.className = 'teaches-tag';
+      body.push(tag);
+    }
+    const choice = button(body,ch.name+(ch.teaches ? ', enseña' : ''),position >= 0,()=>toggleRival(id));
     choice.setAttribute('aria-description',ch.description);
     const describe = ()=>describeRival(id);
     choice.onfocus = describe;
@@ -431,18 +438,7 @@ function localFollowUp(item,value,matches) {
   const missing = item.source.keys.find(word=>!matches.includes(word));
   const originalTerm = item.source.quote.match(/\p{L}+/gu)?.find(word=>words(word)[0]===missing);
   const lead = 'Dijiste «'+excerpt+(parts.length>18 ? '…»' : '»')+'. ';
-  const probes = [
-    '¿Qué significa eso exactamente para '+topic+'? Justificá la parte más importante.',
-    '¿Podés desarrollar esa idea en un paso más?'+(originalTerm ? ' Pensá cómo entra «'+originalTerm+'».' : ''),
-    'Si tuvieras que aplicar eso mañana, ¿cuál sería el primer paso y cómo sabrías si funcionó?',
-    '¿Cómo me mostrarías eso con algo que me pueda pasar un día cualquiera?',
-    originalTerm ? '¿Cómo se conecta eso con «'+originalTerm+'» en los apuntes?' : '¿Qué concepto de los apuntes sostiene esa idea?',
-    '¿Podés darme un caso en que lo que dijiste deje de cumplirse y decir por qué?',
-    'Sí, pero ¿por qué pasa eso? Si me pasara en el recreo, ¿qué vería primero?',
-    '¿Qué tendría que saber de la vida en la Tierra para entender eso? Explicame el supuesto más básico.',
-    'Ahora sacá el circo de la explicación. ¿Qué parte de tu ejemplo funciona igual en la vida real y cuál no?'
-  ];
-  return lead + probes[roster.indexOf(item.ch)];
+  return lead + item.ch.followUp(topic,originalTerm);
 }
 async function submit(passed) {
   if (busy) return;

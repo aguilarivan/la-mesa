@@ -6,7 +6,19 @@ export const characterSchema = z.object({
   name: z.string(),
   type: z.string(),
   description: z.string(),
+  /** Si enseña antes de preguntar. Los demás te piden que les expliques. */
+  teaches: z.boolean(),
+  /** Pregunta de apertura sin IA. {tema} se reemplaza por el tema. */
   ask: z.string(),
+  /** Cómo presenta un fragmento de los apuntes en el modo Aprender. */
+  teach: z.string(),
+  /** Sin IA: frase que precede al fragmento en el modo Aprender. */
+  intro: z.string(),
+  /** Sin IA: repregunta, con {tema}. Con {termino} si los apuntes tienen uno que faltó. */
+  followUp: z.string(),
+  followUpTerm: z.string().optional(),
+  /** Qué mira este personaje al evaluar una respuesta. */
+  rubric: z.array(z.string()).min(1).max(5),
   look: z.object({
     skin: z.string(),
     hair: z.string(),

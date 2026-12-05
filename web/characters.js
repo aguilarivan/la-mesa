@@ -10,6 +10,12 @@ export const roster = cards.map(card=>({
   name:card.name,
   type:card.type,
   description:card.description,
+  teaches:card.teaches,
+  teach:card.teach,
+  intro:card.intro,
+  rubric:card.rubric,
+  followUp:(topic,term)=>(term && card.followUpTerm ? card.followUpTerm : card.followUp)
+    .replaceAll('{tema}',topic).replaceAll('{termino}',term || ''),
   skin:color(card.look.skin),
   hair:color(card.look.hair),
   cloth:color(card.look.cloth),
