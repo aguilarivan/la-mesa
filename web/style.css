@@ -140,7 +140,7 @@ footer{flex:none;padding:6px 0;font-size:9px}
 .live-caption{flex:1;min-height:0;margin:0 0 4px;font-size:clamp(15px,3.2vh,24px)}
 .live .live-rivals{margin-top:7px;padding-top:6px}
 .live #live-status{margin-bottom:5px}
-.results #review{flex:1;min-height:0;margin-top:6px}
+.results #review{flex:1;min-height:0;margin-top:6px;overflow-y:auto}
 .results #review h3{font:700 16px var(--serif);color:var(--gold);margin:4px 0}
 .results #review p{font-size:clamp(13px,2.1vh,16px);overflow-wrap:anywhere;margin-bottom:4px}
 .review-nav{display:flex;justify-content:space-between;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
@@ -317,3 +317,13 @@ footer{flex:none;padding:6px 0;font-size:9px}
   .turn h2{font-size:clamp(16px,2.8vh,22px)}
   .explanation{max-height:26vh}
 }
+/* Fuente de la corrección, aviso del historial y repaso */
+.source{flex:none;margin:0 0 4px;font-size:13px;color:var(--muted)}
+.source summary{width:max-content;color:var(--gold);cursor:pointer}
+.source p{max-height:24vh;overflow-y:auto;margin:4px 0 0;padding:6px 9px;border-left:2px solid #6d5330;white-space:pre-line;overflow-wrap:anywhere}
+.venue-panel .past{color:#efc37f}
+.result-actions{display:grid;gap:6px;margin-top:6px}
+.result-actions>button{flex:1;width:auto;margin:0}
+/* En el celular falta alto, no ancho: los dos botones van en una fila. */
+@media(max-width:760px){.result-actions{display:flex}}
+#saved .text-button{padding:0;font-size:12px}

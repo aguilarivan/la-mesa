@@ -15,14 +15,24 @@ Interferencia: la información anterior o posterior puede dificultar la recupera
 Codificación: transforma la información percibida en una representación que puede almacenarse. Relacionarla con conocimientos previos facilita que quede registrada.`;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
 const words = text => (text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').match(/\p{L}{4,}/gu) || []).filter(w=>!ignored.has(w));
+// Títulos de unidad: «# La memoria», «Unidad 2: La memoria», «Tema IV»…
+const heading = /^(?:#{1,3}\s+(.{2,80})|((?:unidad|tema|cap[ií]tulo|bolilla|m[oó]dulo|parte)\s+[\dIVXLC]+\b[^.]{0,70}))$/i;
 function extract(text) {
-  const entries = text.split(/\n+/).flatMap(line=>line.length < 330 ? [line] : (line.match(/[^.!?]+[.!?]*/g) || []));
-  const sources = entries.map(line=>{
-    const quote = line.trim().replace(/^#+\s*|^[-*•]\s*/g,'').slice(0,520);
+  let section = '';
+  const entries = text.split(/\n+/).flatMap(line=>{
+    const title = line.trim().match(heading);
+    if (title) {
+      section = (title[1] || title[2]).replace(/[\s:.·-]+$/,'');
+      return [];
+    }
+    return (line.length < 330 ? [line] : (line.match(/[^.!?]+[.!?]*/g) || [])).map(entry=>({entry,section}));
+  });
+  const sources = entries.map(({entry,section})=>{
+    const quote = entry.trim().replace(/^#+\s*|^[-*•]\s*/g,'').slice(0,520);
     const label = quote.match(/^([^:]{3,60}):\s*(.+)/);
     const subject = quote.match(/^(.{3,70}?)\s+(?:es|son|permite|consiste|representa|incluye)\s/i);
     const topic = label?.[1] || subject?.[1] || quote.split(/[,.!?;\s]+/).slice(0,7).join(' ');
-    return {topic,quote,keys:[...new Set(words(label?.[2] || quote))].slice(0,25)};
+    return {topic,quote,section,keys:[...new Set(words(label?.[2] || quote))].slice(0,25)};
   }).filter(s=>s.topic.length > 2 && s.keys.length > 1);
   return [...new Map(sources.map(s=>[s.topic.toLowerCase(),s])).values()];
 }
@@ -50,6 +60,28 @@ const modes = {
     results:['La mesa terminó','Esta es la devolución de tu examen.','EXAMEN FINALIZADO','DEVOLUCIÓN DEL EXAMEN','Terminaste el examen']
   }
 };
+// Lo que queda guardado en este navegador, sin cuentas: los apuntes y cómo te fue en cada tema.
+const notesKey = 'la-mesa:apuntes', progressKey = 'la-mesa:progreso';
+function readSaved(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+function save(key,value) {
+  try {
+    localStorage.setItem(key,JSON.stringify(value));
+  } catch {
+    // Sin lugar en el navegador: no se recuerda, pero el oral sigue igual.
+  }
+  renderSaved();
+}
+// Tema → {verdict, at}: el peor veredicto de la última mesa en la que salió.
+let progress = readSaved(progressKey) || {};
+const pastOf = source=>progress[source.topic.toLowerCase()];
+const isWeak = source=>Boolean(pastOf(source)) && pastOf(source).verdict !== 'correcta';
+let weakTopics = [];
 let mode = localStorage.getItem('la-mesa:modo');
 if (!modes[mode]) mode = 'practicar';
 let loadingMaterial = false, setupStep = 'material';
@@ -284,6 +316,46 @@ function setStep(name,{focus=true}={}) {
     else control.removeAttribute('aria-current');
   });
   if (focus) $('title').focus({preventScroll:true});
+  if (name === 'venue') {
+    renderFocus();
+    renderPast();
+  }
+}
+// Para practicar una parte: las unidades, si los apuntes tienen títulos, o si no los temas.
+function renderFocus() {
+  const sections = [...new Set(sources.map(source=>source.section).filter(Boolean))];
+  const by = sections.length > 1 ? 'section' : 'topic';
+  const names = by === 'section' ? sections : sources.length > 1 ? sources.map(source=>source.topic) : [];
+  const chosen = $('focus').value;
+  $('focus').replaceChildren(new Option('Todo el material',''),...names.map(name=>new Option(name,name)));
+  $('focus').value = names.includes(chosen) ? chosen : '';
+  $('focus').dataset.by = by;
+  $('focus-field').hidden = !names.length;
+}
+function focusPool() {
+  const chosen = $('focus').value;
+  return chosen ? sources.filter(source=>source[$('focus').dataset.by] === chosen) : sources;
+}
+const pastText = {incompleta:'te salió incompleta',incorrecta:'te salió mal','sin respuesta':'quedó sin responder'};
+function renderPast() {
+  const weak = focusPool().filter(isWeak);
+  $('past').hidden = !weak.length;
+  if (!weak.length) return;
+  const [first,second] = weak;
+  $('past').textContent = (weak.length === 1 ? 'La última vez «'+first.topic+'» '+pastText[pastOf(first).verdict] :
+    'La última vez te costaron «'+first.topic+'» y '+(weak.length === 2 ? '«'+second.topic+'»' : (weak.length-1)+' temas más'))+
+    ': la mesa empieza por ahí.';
+}
+$('focus').onchange = renderPast;
+/** Primero lo que te costó, después lo que nunca te preguntaron y al final lo que ya sabías, desde lo más viejo. */
+function prioritize(pool) {
+  const rank = source=>{
+    const past = pastOf(source);
+    return !past ? [1,0] : past.verdict === 'correcta' ? [2,past.at] : [0,0];
+  };
+  return pool.map((source,i)=>({source,i,rank:rank(source)}))
+    .sort((a,b)=>a.rank[0]-b.rank[0] || a.rank[1]-b.rank[1] || a.i-b.i)
+    .map(({source})=>source);
 }
 function renderVenues() {
   const chosen = venues[stage.venue];
@@ -331,22 +403,37 @@ $('voice-audio').onplaying = ()=>{
   stage.beat++;
 };
 $('voice-audio').onpause = $('voice-audio').onended = ()=>{ stage.speaking = false; };
+// Partes de la lectura, cortadas entre frases: la primera es corta para que la voz empiece antes.
+function speechParts(text) {
+  const parts = [];
+  let current = '';
+  for (const sentence of text.match(/[^]*?[.!?…]+["»”)]*(?:\s+|$)|[^]+$/g) || []) {
+    if (current && (current+sentence).length > (parts.length ? 500 : 160)) {
+      parts.push(current.trim());
+      current = '';
+    }
+    current += sentence;
+  }
+  if (current.trim()) parts.push(current.trim());
+  return parts;
+}
+async function synthesize(character,text) {
+  const response = await fetch('/tts',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({profile:profileId,character,text})
+  });
+  if (!response.ok) throw Error((await response.json().catch(()=>null))?.error || 'No se pudo generar la voz.');
+  return response.blob();
+}
 async function speak() {
   stopSpeech();
   stage.beat++;
   if (!voice || !speech?.text) return;
   const ch = speech.ch, text = speech.text.slice(0,2400);
   if (serverPiece('tts') && !ttsFailed) {
-    const id = speechId, character = roster.indexOf(ch);
+    const id = speechId, character = roster.indexOf(ch), parts = speechParts(text);
     try {
-      await player.play(profileId+'|'+character+'|'+text,async()=>{
-        const response = await fetch('/tts',{
-          method:'POST',headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({profile:profileId,character,text})
-        });
-        if (!response.ok) throw Error((await response.json().catch(()=>null))?.error || 'No se pudo generar la voz.');
-        return response.blob();
-      },()=>id === speechId);
+      await player.play(parts.map(part=>({key:profileId+'|'+character+'|'+part,load:()=>synthesize(character,part)})),()=>id === speechId);
       return;
     } catch (error) {
       if (id !== speechId) return;
@@ -356,6 +443,9 @@ async function speak() {
       }
       ttsFailed = true;
       $('exam-status').textContent = error.message+' Uso la voz del navegador.';
+      // Sigue desde la parte que no se pudo leer.
+      browserSpeak(ch,parts.slice(player.position).join(' '));
+      return;
     }
   }
   browserSpeak(ch,text);
@@ -392,6 +482,7 @@ function renderAssessment(evaluation) {
 function examStep(step) {
   const feedback = step === 'feedback';
   $('exam').dataset.step = step;
+  $('source').hidden = true;
   for (const id of ['answer-label','answer','answer-actions','pass']) $(id).hidden = feedback;
   $('feedback-actions').hidden = !feedback;
   $('hint-button').hidden = feedback || mode === 'rendir';
@@ -429,12 +520,19 @@ function showFeedback(item,answer) {
   $('reaction').hidden = true;
   $('explanation').hidden = true;
   $('question').textContent = answer.feedback;
+  // De dónde sale la corrección: el fragmento de la pregunta y, si la búsqueda encontró otro, ese también.
+  $('source-text').textContent = ['«'+item.source.quote+'»',...consultedPages(item,answer).slice(0,1).map(page=>page.text)].join('\n\n');
+  $('source').open = false;
+  $('source').hidden = false;
   $('exam-status').textContent = questions[turn] ? '' : 'Era la última pregunta.';
   $('next').textContent = questions[turn] ? 'Seguir' : 'Ver la devolución';
   renderCast();
   speech = {ch:item.ch,text:answer.feedback};
   if (voice) speak();
   $('next').focus({preventScroll:true});
+  // Mientras leés la corrección, la mesa ya prepara la pregunta siguiente.
+  const next = questions[turn];
+  if (next) next.opening ||= requestTurn(next,'apertura');
 }
 function stopMic() {
   recorder.cancel();
@@ -512,9 +610,22 @@ function consultedPages(item,answer) {
     text:'«'+(text.length > 240 ? text.slice(0,text.lastIndexOf(' ',240)).trim()+'…' : text)+'»'
   }));
 }
+function saveProgress(done) {
+  const now = Date.now(), seen = new Map();
+  for (const {item,answer} of done) {
+    const key = item.source.topic.toLowerCase(), {verdict} = answer.evaluation;
+    const before = seen.get(key);
+    seen.set(key,before && score[before] <= score[verdict] ? before : verdict);
+  }
+  for (const [key,verdict] of seen) progress[key] = {verdict,at:now};
+  // Los 500 temas más recientes alcanzan para varias materias.
+  progress = Object.fromEntries(Object.entries(progress).sort((a,b)=>b[1].at-a[1].at).slice(0,500));
+  save(progressKey,progress);
+}
 async function finish() {
   stopMic();
   stopSpeech();
+  speech = null;
   stage.active = -1;
   renderCast();
   const [title,subtitle,sceneStatus,eyebrow,heading] = modes[mode].results;
@@ -525,6 +636,9 @@ async function finish() {
   $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
   const done = questions.slice(0,answers.length).map((item,i)=>({item,answer:answers[i]}));
   const topics = topicResults(done);
+  saveProgress(done);
+  weakTopics = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
+  $('review-weak').hidden = !weakTopics.length;
   const answered = done.filter(({answer})=>answer.value).length;
   // Nota orientativa: promedio de los veredictos, con correcta 1 e incompleta ½.
   const points = done.reduce((sum,{answer})=>sum+score[answer.evaluation.verdict],0);
@@ -543,13 +657,26 @@ async function finish() {
     reviewIndex = Math.min(index,reviewPages.length-1);
     renderReview();
   };
-  render(localSummary(done,topics),false);
-  if (!usesAi() || !answered) return;
+  // Quien preside la mesa, en la primera silla, lee el comentario.
+  const read = ({comment,suggestions})=>{
+    stage.active = 0;
+    renderCast();
+    const note = mode === 'rendir' && done.length ? 'Tu nota orientativa es '+grade+'.' : '';
+    speech = {ch:roster[stage.seats[0]],text:[note,comment,...suggestions].filter(Boolean).join(' ')};
+    if (voice) speak();
+  };
+  const local = localSummary(done,topics);
+  render(local,false);
+  if (!usesAi() || !answered) {
+    read(local);
+    return;
+  }
   $('result-summary').textContent = base+' La mesa está escribiendo su comentario…';
   const summary = await requestSummary(done);
   if (version !== summaryVersion || $('results').hidden) return;
   $('result-summary').textContent = base;
   if (summary) render(summary,true);
+  read(summary || local);
 }
 let reviewPages = [], reviewIndex = 0;
 function setReview(content) {
@@ -675,7 +802,7 @@ async function advance() {
   }
   setBusy(true,usesAi() ? next.ch.name+' está preparando '+(mode === 'aprender' ? 'la explicación…' : 'la pregunta…') : '');
   try {
-    applyOpening(next,await requestTurn(next,'apertura'));
+    applyOpening(next,await (next.opening || requestTurn(next,'apertura')));
     openTurn();
   } finally {
     setBusy(false);
@@ -783,7 +910,26 @@ function checkNotes() {
     $('setup-status').textContent = 'Agregá material con contenido o probá el ejemplo.';
     return false;
   }
+  save(notesKey,{text:$('material').value,label:$('file-label').textContent});
   return true;
+}
+function renderSaved() {
+  $('saved').hidden = !localStorage.getItem(notesKey) && !localStorage.getItem(progressKey);
+}
+$('forget').onclick = ()=>{
+  localStorage.removeItem(notesKey);
+  localStorage.removeItem(progressKey);
+  progress = {};
+  $('material').value = '';
+  $('file-label').textContent = 'Cargá tus apuntes';
+  $('setup-status').textContent = 'Se borraron los apuntes y el progreso guardados.';
+  renderSaved();
+};
+function restoreNotes() {
+  const saved = readSaved(notesKey);
+  if (typeof saved?.text !== 'string' || !saved.text.trim()) return;
+  setMaterial(saved.text,saved.label && saved.label !== 'Cargá tus apuntes' ? saved.label : 'Tus apuntes');
+  $('setup-status').textContent = 'Seguís con los apuntes de la última vez.';
 }
 function prepareNotes() {
   if (!checkNotes()) {
@@ -827,7 +973,7 @@ $('start-live').onclick = ()=>{
     return;
   }
   stopSpeech();
-  liveNotes = $('material').value;
+  liveNotes = $('focus').value ? focusPool().map(source=>source.quote).join('\n') : $('material').value;
   liveHistory = [];
   $('live-audio').muted = !voice;
   $('live-mic').disabled = false;
@@ -883,6 +1029,8 @@ function endLive() {
   const [title,,sceneStatus] = modes[mode].results;
   show('results',title,'Podés revisar lo que se habló en la llamada.',sceneStatus);
   summaryVersion++;
+  speech = null;
+  $('review-weak').hidden = true;
   $('result-eyebrow').textContent = 'VOZ EN VIVO';
   $('result-title').textContent = 'Terminó la charla';
   $('result-grade').hidden = true;
@@ -895,20 +1043,26 @@ function endLive() {
 }
 $('end-live').onclick = endLive;
 window.addEventListener('pagehide',()=>liveCall?.close());
-$('start').onclick = async()=>{
-  if (!prepareNotes()) return;
-  questions = stage.seats.flatMap((id,slot)=>{
+// Cada fragmento sale una sola vez: con pocos fragmentos, preguntan menos rivales.
+function buildQuestions(pool) {
+  const perRival = mode === 'aprender' ? 2 : 1;
+  return stage.seats.slice(0,Math.ceil(pool.length/perRival)).flatMap((id,slot)=>{
     const ch = roster[id];
     // Aprender: dos fragmentos por personaje, cada uno con su explicación y su corrección.
-    if (mode === 'aprender') return [0,1].map(i=>({slot,ch,source:sources[(slot*2+i)%sources.length],question:''}));
-    const source = sources[slot%sources.length];
+    if (mode === 'aprender') return pool.slice(slot*2,slot*2+2).map(source=>({slot,ch,source,question:''}));
+    const source = pool[slot];
     return [{slot,ch,source,question:''},{slot,ch,source,question:'',followUp:true}];
   });
+}
+async function startExam(pool,trigger) {
+  questions = buildQuestions(pool);
   turn = 0;
   answers = [];
   aiFailed = ragFailed = false;
   collection = null;
-  $('start').disabled = true;
+  trigger.disabled = true;
+  const place = ()=>$('layout').dataset.stage+'|'+setupStep;
+  const from = place();
   await modeReady;
   updateMode();
   if (usesAi() && serverPiece('rag')) {
@@ -917,9 +1071,9 @@ $('start').onclick = async()=>{
     ragFailed = !collection;
     $('venue-status').textContent = '';
   }
-  $('start').disabled = false;
-  // Si mientras tanto volviste a otro paso, el oral no arranca.
-  if ($('venue-panel').hidden) return;
+  trigger.disabled = false;
+  // Si mientras tanto fuiste a otro paso, el oral no arranca.
+  if (place() !== from) return;
   show('exam',...modes[mode].exam);
   for (const id of ['assessment','reaction','explanation']) $(id).hidden = true;
   $('question').textContent = '';
@@ -928,8 +1082,14 @@ $('start').onclick = async()=>{
   if (aiFailed) $('exam-status').textContent = 'La IA no respondió. Seguimos con repreguntas locales.';
   else if (ragFailed) $('exam-status').textContent = 'No se pudo preparar la búsqueda en tus apuntes: la mesa usa los fragmentos que coinciden por palabras clave.';
   $('title').focus({preventScroll:true});
+}
+$('start').onclick = ()=>{
+  if (prepareNotes()) startExam(prioritize(focusPool()),$('start'));
 };
+$('review-weak').onclick = ()=>startExam(sources.filter(source=>weakTopics.includes(source.topic)),$('review-weak'));
 $('restart').onclick = ()=>{
+  stopSpeech();
+  stage.active = -1;
   show('setup','','','VISTA PREVIA');
   $('title').focus({preventScroll:true});
 };
@@ -938,7 +1098,7 @@ $('sound').onclick = ()=>{
   $('sound').setAttribute('aria-pressed',voice);
   $('sound').querySelector('span').textContent = voice ? 'Voz activada' : 'Voz silenciada';
   $('live-audio').muted = !voice;
-  if (!voice && !liveCall) stopSpeech(); else if (voice && !$('exam').hidden && !busy) speak();
+  if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('results').hidden) && !busy) speak();
 };
 async function startRecording() {
   stopSpeech();
@@ -947,7 +1107,7 @@ async function startRecording() {
     await recorder.start();
     $('mic').textContent = 'Terminar de hablar';
     $('mic').setAttribute('aria-pressed','true');
-    $('exam-status').textContent = 'Te escucho. Tocá «Terminar de hablar» cuando termines.';
+    $('exam-status').textContent = 'Te escucho. Cuando termines, hacé una pausa o tocá «Terminar de hablar».';
   } catch (error) {
     resetMicButton();
     $('exam-status').textContent = error.name === 'NotAllowedError' ?
@@ -1035,4 +1195,6 @@ $('finish').onclick = finish;
 renderRoster();
 renderVenues();
 renderMode();
+restoreNotes();
+renderSaved();
 show('setup','','','VISTA PREVIA');
