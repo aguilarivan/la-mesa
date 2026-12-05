@@ -16,11 +16,11 @@ npm run configurar-voz
 npm start
 ```
 
-La Mesa usa OpenAI por defecto. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
+`npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa usa OpenAI por defecto. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
 
 Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario y un modo. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil. Tocá **Practicar por texto** para empezar.
 
-En cada turno, el personaje dice en voz alta su explicación, su reacción a tu respuesta anterior y su pregunta. Podés silenciarlo con **♪ Voz activada** y volver a escucharlo con **♪ Escuchar de nuevo**. Para responder, escribí o tocá **Hablar** y después **Terminar de hablar**. La transcripción aparece en el cuadro para que la revises antes de tocar **Responder**.
+En cada turno, el personaje dice en voz alta su explicación, su reacción a tu respuesta anterior y su pregunta. La voz arranca con la primera frase mientras se genera el resto. Podés silenciarlo con **♪ Voz activada** y volver a escucharlo con **♪ Escuchar de nuevo**. Para responder, escribí o tocá **Hablar**: la grabación termina sola cuando hacés una pausa, o cuando tocás **Terminar de hablar**. La transcripción aparece en el cuadro para que la revises antes de tocar **Responder**. Cada corrección trae, plegado, **Según tus apuntes**: el fragmento del que sale.
 
 ## Modos
 
@@ -30,9 +30,15 @@ En cada turno, el personaje dice en voz alta su explicación, su reacción a tu 
 | Practicar | Pregunta y repregunta sobre lo que dijiste | Pista a pedido | Una observación y un veredicto en cada respuesta |
 | Rendir | Pregunta y repregunta sin ayudar | Ninguna | Al final, con una nota orientativa del 1 al 10 |
 
-Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo.
+Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo. Quien preside la mesa lee ese comentario en voz alta.
 
 La nota de Rendir promedia los veredictos: correcta vale 1, incompleta ½, e incorrecta o sin respuesta 0. Es una referencia, no una calificación. La voz en vivo también sigue el modo elegido.
+
+## Tu progreso
+
+La Mesa recuerda en este navegador tus apuntes y cómo te fue en cada tema, sin cuentas ni registro. La próxima mesa empieza por lo que te costó y te avisa, por ejemplo, «La última vez «Memoria episódica» te salió incompleta». Después pasa por los temas que todavía no te preguntaron y deja para el final los que ya sabías. Al terminar, **Repasar lo que me costó** arma una mesa nueva solo con los temas incompletos o incorrectos.
+
+Para practicar una parte, elegila en **Temas**, junto al modo. Si tus apuntes tienen títulos como `# La memoria`, `Unidad 2: La memoria` o `Tema 3`, aparecen las unidades. Si no, aparece cada tema. Por defecto entra todo el material. **Borrar**, en el paso de los apuntes, elimina lo guardado.
 
 ## Perfiles de voz e IA
 
@@ -61,7 +67,7 @@ Todo corre en tu computadora. Con los modelos descargados, funciona sin internet
    ```
 
    `ai:instalar` crea un entorno de Python en `ai-service/.venv`, instala las dependencias, entre ellas LangChain, y descarga el modelo de Whisper (`small`, unos cientos de MB). `ai:voz` descarga la voz `es_AR-daniela-high`. Para otra voz, pasá su nombre, como en `npm run ai:voz -- es_MX-claude-high`, y anotalo en `PIPER_VOICE`.
-4. Iniciá el servicio con `npm run ai` y dejalo corriendo en otra terminal. Recargá La Mesa y elegí **Local**.
+4. Reiniciá La Mesa con `npm start`, que ahora inicia también el servicio, y elegí **Local**. Para iniciar el servicio aparte, usá `npm run ai`.
 
 Whisper funciona mejor con una GPU, pero también corre en CPU. Si las respuestas tardan mucho, probá `WHISPER_MODEL=base`.
 
@@ -76,7 +82,7 @@ Es el perfil que aparece elegido al abrir. Para que aparezca otro, indicalo en `
 1. Creá una [clave de la API de OpenAI](https://platform.openai.com/api-keys). El uso de la API puede generar cargos en tu cuenta.
 2. Ejecutá `npm run configurar-voz` en una terminal local. El asistente necesita Python 3 y guarda la clave en `.env` sin mostrarla. También podés copiar `.env.example` a `.env` y editarlo.
 3. Recargá La Mesa y elegí **Nube (OpenAI)**.
-4. Opcional: para que la mesa busque en tus apuntes con embeddings de OpenAI, instalá el servicio local con `npm run ai:instalar` e inicialo con `npm run ai`. La instalación también trae Whisper y Piper, aunque este perfil no los use. Sin el servicio, la mesa elige los fragmentos por palabras clave.
+4. Opcional: para que la mesa busque en tus apuntes con embeddings de OpenAI, instalá el servicio local con `npm run ai:instalar` y reiniciá La Mesa con `npm start`, que lo inicia. La instalación también trae Whisper y Piper, aunque este perfil no los use. Sin el servicio, la mesa elige los fragmentos por palabras clave.
 
 La clave también habilita **Entrar con voz en vivo**, una charla con la API Realtime por WebRTC. En esa charla podés interrumpir al profe y cambiar de personaje.
 
@@ -95,7 +101,7 @@ RAG_PROVIDER=openai
 
 ### Búsqueda en tus apuntes (RAG)
 
-Mientras elegís el escenario y el modo, el servicio local parte tus apuntes en fragmentos de hasta 800 caracteres con LangChain, calcula un embedding de cada uno con el proveedor del perfil y los guarda en memoria. En cada turno, la API busca los seis fragmentos más parecidos al tema, la pregunta y tu respuesta, y se los pasa al modelo como contexto. La revisión final muestra otros fragmentos que consultó la mesa.
+Mientras elegís el escenario y el modo, el servicio local parte tus apuntes en fragmentos de hasta 800 caracteres con LangChain, calcula un embedding de cada uno con el proveedor del perfil y los guarda en memoria. En cada turno, la API busca los seis fragmentos más parecidos al tema, la pregunta y tu respuesta, y se los pasa al modelo como contexto. La corrección de cada respuesta y la revisión final muestran otros fragmentos que consultó la mesa.
 
 Los mismos apuntes no se procesan dos veces: el índice de los últimos diez se guarda en `ai-service/data/rag/`, o en la carpeta de `RAG_DIR`. Si el servicio local no responde, la mesa elige los fragmentos por palabras clave en el navegador.
 
@@ -110,7 +116,8 @@ navegador ──► API en NestJS (127.0.0.1:4173) ──┬──► OpenAI, Ol
 - `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje: cómo pregunta, enseña y evalúa, y su voz para cada proveedor.
 - `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live` y `/pdf`.
 - `ai-service/`: un servicio en Python con FastAPI para Whisper (faster-whisper), Piper, Edge TTS y la búsqueda en los apuntes con LangChain.
-- `scripts/`: los comandos `npm run ai…` y el asistente de la clave.
+- `scripts/`: el arranque de `npm start`, los comandos `npm run ai…` y el asistente de la clave.
+- `e2e/`: los recorridos en el navegador, con Playwright.
 
 El navegador solo habla con la API. La API llama al servicio local y a los proveedores externos. En [features.md](features.md) figura qué está hecho y qué falta.
 
@@ -120,7 +127,7 @@ El navegador solo habla con la API. La API llama al servicio local y a los prove
 - **Local**: el audio, los apuntes y el diálogo no salen de tu computadora. Internet solo hace falta para descargar los modelos y la voz.
 - **Local + Edge**: además, el texto de cada pregunta va a Microsoft para generar la voz.
 - **Nube**: el audio de tus respuestas, extractos de los apuntes, el diálogo y el texto de las preguntas van a OpenAI. Con la búsqueda, también van tus apuntes completos, en fragmentos, para calcular los embeddings. La voz en vivo envía el audio del micrófono, el material de estudio y el contexto de la charla.
-- La app no guarda audio ni transcripciones. Para no procesar dos veces los mismos apuntes, el servicio local guarda el texto y los embeddings de los últimos diez en `ai-service/data/rag/`, fuera de Git. Podés borrar esa carpeta cuando quieras. El navegador recuerda el perfil y el modo que elegiste. La clave vive en tu `.env`, fuera de Git.
+- La app no guarda audio ni transcripciones. Para no procesar dos veces los mismos apuntes, el servicio local guarda el texto y los embeddings de los últimos diez en `ai-service/data/rag/`, fuera de Git. Podés borrar esa carpeta cuando quieras. El navegador recuerda el perfil y el modo que elegiste, tus últimos apuntes y cómo te fue en cada tema. Eso queda en tu computadora, y **Borrar** lo elimina. La clave vive en tu `.env`, fuera de Git.
 - El programa está pensado para uso local. Para ofrecerlo como servicio hacen falta controles adicionales de acceso, privacidad y consumo. Consultá [Seguridad](SECURITY.md).
 
 ## Desarrollo
@@ -128,9 +135,12 @@ El navegador solo habla con la API. La API llama al servicio local y a los prove
 ```sh
 npm run dev       # API con recarga automática
 npm test          # tests de la API (Vitest)
+npm run test:web  # recorridos en el navegador (Playwright)
 npm run lint      # oxlint
 npm run test:ai   # tests del servicio local (pytest), después de npm run ai:instalar
 ```
+
+La primera vez, `npm run test:web` necesita el navegador de Playwright: `npx playwright install chromium`. Los recorridos usan el perfil Demo y responden la voz y la IA desde el test, así que no necesitan claves ni internet.
 
 ## Contribuir
 
