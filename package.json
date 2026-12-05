@@ -7,7 +7,7 @@
     "api"
   ],
   "scripts": {
-    "start": "npm run start --workspace api",
+    "start": "node scripts/start.mjs",
     "dev": "npm run start:dev --workspace api",
     "build": "npm run build --workspace api",
     "test": "npm test --workspace api",
