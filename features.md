@@ -17,7 +17,7 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ Vista previa de la mesa 3D (Three.js) con los personajes elegidos
 - ✅ Elegir el perfil de voz e IA, con el detalle de cada pieza y los datos que salen de la computadora
 - ⬜ Elegir el tema o la unidad dentro de los apuntes
-- ⬜ Elegir el modo de sesión: aprender, practicar o rendir (ver punto 4)
+- ✅ Elegir el modo de sesión: aprender, practicar o rendir (ver punto 4). El navegador lo recuerda.
 - ⬜ Configurar cuántos turnos tiene cada personaje
 
 ## 2. Personajes
@@ -28,9 +28,9 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ Voz propia en modo texto: cada personaje lee su reacción y su pregunta con su voz de Edge TTS, Piper u OpenAI, según el perfil. Sin voz del servidor, usa la del navegador con su velocidad y tono.
 - ✅ Mapa de voces por proveedor (navegador, OpenAI, Edge y Piper) para cada personaje
   - Con Piper todos comparten la voz descargada y cambia la velocidad. La ficha admite una voz y un hablante propios (`voice.piper.voice` y `speaker`), pero ninguna los define todavía.
-- 🟡 Personajes definidos en datos (`web/characters.json`): ficha, aspecto y voces. Las repreguntas locales (`localFollowUp`) y dos gestos de la mesa 3D siguen en el código.
-- ⬜ Rol "docente": personajes que primero explican y después preguntan
-- ⬜ Rúbrica de evaluación propia de cada personaje
+- 🟡 Personajes definidos en datos (`web/characters.json`): ficha, aspecto, voces, forma de enseñar, repreguntas locales y rúbrica. Dos gestos de la mesa 3D siguen en el código.
+- ✅ Rol "docente": seis personajes explican un fragmento con su estilo (`teach`) y después preguntan. Lola, Tobi y Zeta no enseñan: piden que se lo expliquen.
+- ✅ Rúbrica de evaluación propia de cada personaje: tres criterios (`rubric`), y la IA marca cuáles cumple cada respuesta
 
 ## 3. Entrada de voz (STT)
 
@@ -46,17 +46,19 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 
 ## 4. Diálogo con el LLM
 
-- ✅ Turno por texto `/ai/turn` con fases apertura, repregunta y devolución, y salida JSON `{question, feedback}`
+- ✅ Turno por texto `/ai/turn` con fases apertura, repregunta y devolución. La salida JSON pide solo lo que usa cada modo y fase: explicación, pregunta, pista, devolución y evaluación.
 - ✅ Personalidad y estilo del personaje en el prompt
 - ✅ Protección básica contra instrucciones dentro de los apuntes (prompt injection)
 - ✅ Respaldo sin IA: repreguntas por reglas simples
 - ✅ Proveedor de LLM **nube** (OpenAI, salida con esquema JSON) y **local** (Ollama, con `format` de esquema)
-- ⬜ Fase **explicación**: el personaje enseña un fragmento de los apuntes en pocas frases
-- ⬜ Fase **comprobación**: pregunta sobre lo que acaba de explicar
-- ⬜ Modos de sesión:
-  - **Aprender**: explicación → pregunta → corrección → siguiente fragmento
-  - **Practicar**: preguntas y repreguntas con pistas
-  - **Rendir**: simulación de examen sin ayudas y con evaluación final
+- ✅ **Explicación**: en Aprender, el personaje presenta un fragmento de los apuntes en tres a cinco frases. Sin IA, lee el fragmento con su introducción (`intro`).
+- ✅ **Comprobación**: pregunta sobre lo que acaba de explicar y corrige la respuesta antes del fragmento siguiente
+- ✅ Modos de sesión:
+  - **Aprender**: explicación → pregunta → corrección → siguiente fragmento (dos fragmentos por personaje)
+  - **Practicar**: preguntas y repreguntas con pistas a pedido y una devolución por respuesta
+  - **Rendir**: simulación de examen sin ayudas, con la devolución y una nota orientativa al final
+- ✅ Pistas a pedido en Aprender y Practicar: de la IA o, sin IA, con términos del fragmento que todavía no usaste
+- ✅ La voz en vivo sigue el modo elegido
 - ⬜ Cantidad de turnos y flujo configurables (hoy está fijo en 2 por rival)
 
 ## 5. Salida de voz (TTS)
@@ -74,58 +76,62 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 
 ## 6. Evaluación y devolución
 
-- ✅ Revisión al final: pregunta, respuesta, devolución y extracto de los apuntes
-- 🟡 Devolución por respuesta: un comentario breve del LLM o los términos en común con los apuntes
+- ✅ Revisión al final: explicación, pregunta, respuesta (y si usaste la pista), evaluación, extracto y fragmentos que consultó la mesa
+- ✅ Devolución por respuesta: un comentario del personaje o, sin IA, la comparación con los apuntes. En Rendir llega al final.
 - ✅ Transcripción de la charla en modo vivo
-- ⬜ Rúbrica por respuesta: correcto, incompleto o incorrecto, más el concepto que faltó
-- ⬜ Resumen final: temas dominados, temas para repasar y sugerencias
+- ✅ Veredicto por respuesta: correcta, incompleta o incorrecta, el concepto que faltó y los criterios de la rúbrica que cumple. Sin IA, por coincidencia con las palabras del fragmento, y lo aclara.
+- ✅ Resumen final (`/ai/summary`): comentario de la mesa, temas dominados, temas para repasar y sugerencias. Sin IA, un resumen por reglas.
+- ✅ Nota orientativa en Rendir, calculada con los veredictos
 - ⬜ Exportar la sesión (Markdown o PDF)
 - ⬜ Historial de sesiones y progreso por tema (requiere persistencia)
 
 ## 7. Configuración de modos
 
-Cada pieza (STT, LLM, TTS) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto es `nube` (OpenAI); se cambia con `PROFILE` en `.env` y cada estudiante lo puede cambiar desde la interfaz.
+Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto es `nube` (OpenAI); se cambia con `PROFILE` en `.env` y cada estudiante lo puede cambiar desde la interfaz.
 
-| Perfil | STT | LLM | TTS | Internet | Costo |
-|---|---|---|---|---|---|
-| `nube` (por defecto) | OpenAI | OpenAI | OpenAI TTS | Sí | De pago por uso |
-| `local` | faster-whisper | Ollama | Piper | Solo para descargar modelos | Gratis (requiere buena CPU o GPU) |
-| `local-edge` | faster-whisper | Ollama | Edge TTS | Sí (TTS) | Gratis |
-| `demo` | Navegador | Reglas | Navegador | Según el navegador | Gratis |
-| `personalizado` | `STT_PROVIDER` | `LLM_PROVIDER` | `TTS_PROVIDER` | Según la combinación | Según la combinación |
-| Voz en vivo | OpenAI Realtime (voz a voz) | — | — | Sí | El más caro |
+| Perfil | STT | LLM | TTS | RAG | Internet | Costo |
+|---|---|---|---|---|---|---|
+| `nube` (por defecto) | OpenAI | OpenAI | OpenAI TTS | Embeddings de OpenAI | Sí | De pago por uso |
+| `local` | faster-whisper | Ollama | Piper | Embeddings de Ollama | Solo para descargar modelos | Gratis (requiere buena CPU o GPU) |
+| `local-edge` | faster-whisper | Ollama | Edge TTS | Embeddings de Ollama | Sí (TTS) | Gratis |
+| `demo` | Navegador | Reglas | Navegador | Palabras clave | Según el navegador | Gratis |
+| `personalizado` | `STT_PROVIDER` | `LLM_PROVIDER` | `TTS_PROVIDER` | `RAG_PROVIDER` | Según la combinación | Según la combinación |
+| Voz en vivo | OpenAI Realtime (voz a voz) | — | — | — | Sí | El más caro |
 
-- ✅ Variables `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER` y `PROFILE`, con aviso al arrancar si hay valores mal escritos
+- ✅ Variables `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER`, `RAG_PROVIDER` y `PROFILE`, con aviso al arrancar si hay valores mal escritos
 - ✅ `/ai/status` informa qué proveedores están disponibles y, si falta algo, cómo activarlo
 - ✅ Interfaz para elegir el perfil y avisar qué datos salen de la computadora
-- 🟡 Modelo por proveedor: se elige en `.env` (`OPENAI_MODEL`, `OLLAMA_MODEL`, `WHISPER_MODEL`, `PIPER_VOICE`…), todavía no desde la interfaz
+- 🟡 Modelo por proveedor: se elige en `.env` (`OPENAI_MODEL`, `OLLAMA_MODEL`, `OPENAI_EMBED_MODEL`, `OLLAMA_EMBED_MODEL`, `WHISPER_MODEL`, `PIPER_VOICE`…), todavía no desde la interfaz
 
-## 8. RAG (versión 2)
+## 8. Búsqueda en los apuntes (RAG)
 
-- 🟡 Hoy: búsqueda simple por palabras clave en el navegador (`relatedNotes`). En modo vivo se mandan hasta 48.000 caracteres de apuntes.
-- ⬜ RAG con LangChain en el servicio de Python (`ai-service/`): carga de apuntes, división en fragmentos, embeddings y base vectorial (Chroma o pgvector)
-- ⬜ Embeddings locales (sentence-transformers u Ollama) o de OpenAI, según el perfil
-- ⬜ Apuntes persistentes por materia, sin tener que volver a cargarlos
-- ⬜ Citar el fragmento usado en cada pregunta y devolución
+- ✅ RAG con LangChain en el servicio de Python (`ai-service/`): división en fragmentos (`RecursiveCharacterTextSplitter`), embeddings e `InMemoryVectorStore`, con `/rag/index` y `/rag/search`
+- ✅ Embeddings de Ollama (`bge-m3`) o de OpenAI (`text-embedding-3-small`), según el perfil
+- ✅ En cada turno, los seis fragmentos más parecidos al tema, la pregunta y la respuesta van al modelo como contexto
+- ✅ Respaldo: si el servicio local no responde, el navegador elige los fragmentos por palabras clave (`relatedNotes`)
+- 🟡 Apuntes persistentes: el índice de los últimos diez se guarda en `ai-service/data/rag/` y no se recalcula, pero hay que volver a cargar los apuntes en la interfaz y no se agrupan por materia
+- 🟡 Citar los fragmentos: la revisión muestra los que consultó la mesa en cada respuesta; falta citarlos durante el oral
+- ⬜ Base vectorial persistente (Chroma o pgvector) para apuntes muy largos
+- ⬜ Usar la búsqueda en la voz en vivo, que hoy recibe hasta 48.000 caracteres de apuntes
 - ⬜ Elegir qué fragmentos enseñar y preguntar según los temas flojos del estudiante
 - ⬜ OCR para PDFs escaneados
 
 ## 9. Arquitectura y backend
 
-- ✅ API en NestJS (`api/`) con módulos de personajes, proveedores, oral, voz, voz en vivo y PDF
+- ✅ API en NestJS (`api/`) con módulos de personajes, proveedores, oral, RAG, voz, voz en vivo y PDF
 - ✅ Solo en localhost, con validación de host y origen, CSP y límites de tamaño
-- ✅ Interfaces de proveedor (`SttProvider`, `LlmProvider`, `TtsProvider`) con una implementación para cada opción
-- ✅ Servicio en Python con FastAPI (`ai-service/`) para Whisper, Edge TTS y Piper. Ahí se va a sumar el RAG.
+- ✅ Interfaces de proveedor (`SttProvider`, `LlmProvider`, `TtsProvider`, `RagProvider`) con una implementación para cada opción
+- ✅ Servicio en Python con FastAPI (`ai-service/`) para Whisper, Edge TTS, Piper y el RAG con LangChain
 - ⬜ WebSocket o streaming para bajar la latencia (transcripción y audio por partes)
 - ⬜ Docker Compose para levantar todo junto
 
 ## 10. Calidad y despliegue
 
-- ✅ Tests de la API con Vitest (proveedores simulados, perfiles, flujo de turnos y endpoints) y del servicio de voz con pytest
+- ✅ Tests de la API con Vitest (proveedores simulados, perfiles, modos, flujo de turnos y endpoints) y del servicio local con pytest (motores y embeddings simulados, LangChain real)
 - ⬜ Tests automáticos del recorrido en el navegador (Playwright)
 - 🟡 Linter y formateador: oxlint y Prettier en la API; falta Ruff en Python
 - ⬜ CI en GitHub Actions
-- ⬜ Probar de punta a punta con los motores reales (Whisper, Piper, Edge TTS, Ollama y OpenAI). Los tests usan motores simulados.
+- ⬜ Probar de punta a punta con los motores reales (Whisper, Piper, Edge TTS, Ollama y OpenAI). Los tests usan motores simulados; el RAG se probó con LangChain contra un servidor compatible con OpenAI simulado.
 - ⬜ Verificar los nombres de modelos configurados (`gpt-transcribe`, `gpt-realtime-2.1-mini`)
 
 ## Fuera de alcance

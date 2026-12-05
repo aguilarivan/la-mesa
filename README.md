@@ -1,8 +1,8 @@
 # La Mesa
 
-La Mesa es un simulador de examen oral para estudiantes. Elegís hasta tres rivales de un plantel de nueve, cargás tus apuntes y rendís frente a una mesa 3D. Cada personaje tiene su voz y su forma de preguntar, desde exigirte una definición precisa hasta pedirte que lo expliques con un ejemplo del recreo.
+La Mesa es un simulador de examen oral para estudiantes. Elegís hasta tres rivales de un plantel de nueve, cargás tus apuntes y estudiás frente a una mesa 3D. Cada personaje tiene su voz y su forma de enseñar, preguntar y evaluar, desde exigirte una definición precisa hasta pedirte que lo expliques con un ejemplo del recreo.
 
-Respondés escribiendo o por micrófono. Tu voz se transcribe al español, un modelo de lenguaje repregunta como el personaje y la pregunta se escucha con su voz. Todo puede correr en tu computadora o con la API de OpenAI: ver [Perfiles de voz e IA](#perfiles-de-voz-e-ia).
+Podés aprender, practicar o rendir: ver [Modos](#modos). Respondés escribiendo o por micrófono. Tu voz se transcribe al español, un modelo de lenguaje responde como el personaje, apoyado en los fragmentos de tus apuntes que mejor se relacionan con la pregunta, y su respuesta se escucha con su voz. Todo puede correr en tu computadora o con la API de OpenAI: ver [Perfiles de voz e IA](#perfiles-de-voz-e-ia).
 
 ## Probalo en tu computadora
 
@@ -18,37 +18,49 @@ npm start
 
 La Mesa usa OpenAI por defecto. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
 
-Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil. Tocá **Practicar por texto** para empezar.
+Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario y un modo. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil. Tocá **Practicar por texto** para empezar.
 
-En cada turno, el personaje dice su pregunta en voz alta, junto con su reacción a tu respuesta anterior. Podés silenciarlo con **♪ Voz activada**. Para responder, escribí o tocá **Hablar** y después **Terminar de hablar**. La transcripción aparece en el cuadro para que la revises antes de tocar **Responder**.
+En cada turno, el personaje dice en voz alta su explicación, su reacción a tu respuesta anterior y su pregunta. Podés silenciarlo con **♪ Voz activada** y volver a escucharlo con **♪ Escuchar de nuevo**. Para responder, escribí o tocá **Hablar** y después **Terminar de hablar**. La transcripción aparece en el cuadro para que la revises antes de tocar **Responder**.
+
+## Modos
+
+| Modo | Qué hace el personaje | Ayudas | Devolución |
+|---|---|---|---|
+| Aprender | Explica un fragmento de tus apuntes y pregunta sobre él. Lola, Tobi y Zeta no enseñan: te piden que se lo expliques | Pista a pedido | Corrige cada respuesta con la idea correcta |
+| Practicar | Pregunta y repregunta sobre lo que dijiste | Pista a pedido | Una observación y un veredicto en cada respuesta |
+| Rendir | Pregunta y repregunta sin ayudar | Ninguna | Al final, con una nota orientativa del 1 al 10 |
+
+Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo.
+
+La nota de Rendir promedia los veredictos: correcta vale 1, incompleta ½, e incorrecta o sin respuesta 0. Es una referencia, no una calificación. La voz en vivo también sigue el modo elegido.
 
 ## Perfiles de voz e IA
 
-Cada perfil define quién escucha tu respuesta (STT), quién arma la siguiente pregunta (LLM) y quién la dice en voz alta (TTS).
+Cada perfil define quién escucha tu respuesta (STT), quién arma la siguiente pregunta (LLM), quién la dice en voz alta (TTS) y quién busca en tus apuntes (RAG).
 
-| Perfil | Escucha | Pregunta | Habla | Qué necesitás |
-|---|---|---|---|---|
-| Nube (OpenAI), por defecto | OpenAI | OpenAI | OpenAI | Una clave de la API de OpenAI, de pago |
-| Local | Whisper | Ollama | Piper | Python, el servicio de voz y Ollama |
-| Local + Edge | Whisper | Ollama | Edge TTS | Lo mismo que Local, más internet para la voz |
-| Demo sin IA | Dictado del navegador | Reglas simples | Voz del navegador | Nada |
+| Perfil | Escucha | Pregunta | Habla | Busca en tus apuntes | Qué necesitás |
+|---|---|---|---|---|---|
+| Nube (OpenAI), por defecto | OpenAI | OpenAI | OpenAI | Embeddings de OpenAI | Una clave de la API de OpenAI, de pago. Para la búsqueda, también el servicio local |
+| Local | Whisper | Ollama | Piper | Embeddings de Ollama | Python, el servicio local y Ollama |
+| Local + Edge | Whisper | Ollama | Edge TTS | Embeddings de Ollama | Lo mismo que Local, más internet para la voz |
+| Demo sin IA | Dictado del navegador | Reglas simples | Voz del navegador | Palabras clave | Nada |
 
-El selector marca como «incompleto» un perfil al que le falta una pieza y muestra el motivo. Mientras tanto, el navegador resuelve esa pieza, o las reglas simples si falta el modelo de lenguaje. **Cómo activar cada perfil** resume estos pasos dentro de la app.
+El selector marca como «incompleto» un perfil al que le falta una pieza para escuchar, preguntar o hablar, y muestra el motivo. Mientras tanto, el navegador resuelve esa pieza, o las reglas simples si falta el modelo de lenguaje. Si falta la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave. **Cómo activar cada perfil** resume estos pasos dentro de la app.
 
 ### Local
 
 Todo corre en tu computadora. Con los modelos descargados, funciona sin internet.
 
 1. Instalá [Python](https://www.python.org/downloads/) 3.10 o posterior y [Ollama](https://ollama.com/download).
-2. Descargá el modelo de lenguaje con `ollama pull gemma3:4b`. Si tu computadora tiene poca memoria, probá uno más chico y anotalo en `OLLAMA_MODEL`.
-3. Instalá el servicio de voz y descargá la voz de Piper:
+2. Descargá el modelo de lenguaje con `ollama pull gemma3:4b` y el de embeddings, para buscar en tus apuntes, con `ollama pull bge-m3`. Si tu computadora tiene poca memoria, probá modelos más chicos y anotalos en `OLLAMA_MODEL` y `OLLAMA_EMBED_MODEL`.
+3. Instalá el servicio local y descargá la voz de Piper:
 
    ```sh
    npm run ai:instalar
    npm run ai:voz
    ```
 
-   `ai:instalar` crea un entorno de Python en `ai-service/.venv`, instala las dependencias y descarga el modelo de Whisper (`small`, unos cientos de MB). `ai:voz` descarga la voz `es_AR-daniela-high`. Para otra voz, pasá su nombre, como en `npm run ai:voz -- es_MX-claude-high`, y anotalo en `PIPER_VOICE`.
+   `ai:instalar` crea un entorno de Python en `ai-service/.venv`, instala las dependencias, entre ellas LangChain, y descarga el modelo de Whisper (`small`, unos cientos de MB). `ai:voz` descarga la voz `es_AR-daniela-high`. Para otra voz, pasá su nombre, como en `npm run ai:voz -- es_MX-claude-high`, y anotalo en `PIPER_VOICE`.
 4. Iniciá el servicio con `npm run ai` y dejalo corriendo en otra terminal. Recargá La Mesa y elegí **Local**.
 
 Whisper funciona mejor con una GPU, pero también corre en CPU. Si las respuestas tardan mucho, probá `WHISPER_MODEL=base`.
@@ -64,6 +76,7 @@ Es el perfil que aparece elegido al abrir. Para que aparezca otro, indicalo en `
 1. Creá una [clave de la API de OpenAI](https://platform.openai.com/api-keys). El uso de la API puede generar cargos en tu cuenta.
 2. Ejecutá `npm run configurar-voz` en una terminal local. El asistente necesita Python 3 y guarda la clave en `.env` sin mostrarla. También podés copiar `.env.example` a `.env` y editarlo.
 3. Recargá La Mesa y elegí **Nube (OpenAI)**.
+4. Opcional: para que la mesa busque en tus apuntes con embeddings de OpenAI, instalá el servicio local con `npm run ai:instalar` e inicialo con `npm run ai`. La instalación también trae Whisper y Piper, aunque este perfil no los use. Sin el servicio, la mesa elige los fragmentos por palabras clave.
 
 La clave también habilita **Entrar con voz en vivo**, una charla con la API Realtime por WebRTC. En esa charla podés interrumpir al profe y cambiar de personaje.
 
@@ -75,32 +88,39 @@ Desde `.env` podés combinar piezas de distintos perfiles. Por ejemplo, para tra
 STT_PROVIDER=whisper
 LLM_PROVIDER=openai
 TTS_PROVIDER=edge
+RAG_PROVIDER=openai
 ```
 
-Con esas variables aparece el perfil **Personalizado**. Para que aparezca elegido al abrir, sumá `PROFILE=personalizado`. Los modelos y las demás opciones están en [`.env.example`](.env.example).
+`RAG_PROVIDER` acepta `keywords` (palabras clave en el navegador), `ollama` u `openai`. Con esas variables aparece el perfil **Personalizado**. Para que aparezca elegido al abrir, sumá `PROFILE=personalizado`. Los modelos y las demás opciones están en [`.env.example`](.env.example).
+
+### Búsqueda en tus apuntes (RAG)
+
+Mientras elegís el escenario y el modo, el servicio local parte tus apuntes en fragmentos de hasta 800 caracteres con LangChain, calcula un embedding de cada uno con el proveedor del perfil y los guarda en memoria. En cada turno, la API busca los seis fragmentos más parecidos al tema, la pregunta y tu respuesta, y se los pasa al modelo como contexto. La revisión final muestra otros fragmentos que consultó la mesa.
+
+Los mismos apuntes no se procesan dos veces: el índice de los últimos diez se guarda en `ai-service/data/rag/`, o en la carpeta de `RAG_DIR`. Si el servicio local no responde, la mesa elige los fragmentos por palabras clave en el navegador.
 
 ## Cómo está hecho
 
 ```text
 navegador ──► API en NestJS (127.0.0.1:4173) ──┬──► OpenAI, Ollama
-                                               └──► servicio de voz en Python (127.0.0.1:8001)
-                                                    Whisper, Piper, Edge TTS
+                                               └──► servicio local en Python (127.0.0.1:8001)
+                                                    Whisper, Piper, Edge TTS y RAG con LangChain
 ```
 
-- `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje, con su voz para cada proveedor.
-- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/stt`, `/tts`, `/ai/live` y `/pdf`.
-- `ai-service/`: un servicio en Python con FastAPI para Whisper (faster-whisper), Piper y Edge TTS. En la versión 2 va a sumar la búsqueda en los apuntes (RAG).
+- `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje: cómo pregunta, enseña y evalúa, y su voz para cada proveedor.
+- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live` y `/pdf`.
+- `ai-service/`: un servicio en Python con FastAPI para Whisper (faster-whisper), Piper, Edge TTS y la búsqueda en los apuntes con LangChain.
 - `scripts/`: los comandos `npm run ai…` y el asistente de la clave.
 
-El navegador solo habla con la API. La API llama al servicio de voz y a los proveedores externos. En [features.md](features.md) figura qué está hecho y qué falta.
+El navegador solo habla con la API. La API llama al servicio local y a los proveedores externos. En [features.md](features.md) figura qué está hecho y qué falta.
 
 ## Privacidad y alcance
 
 - **Demo sin IA**: la app no envía datos. El dictado y algunas voces del navegador, como las de Google en Chrome, funcionan en línea y envían el audio o el texto a su proveedor.
 - **Local**: el audio, los apuntes y el diálogo no salen de tu computadora. Internet solo hace falta para descargar los modelos y la voz.
 - **Local + Edge**: además, el texto de cada pregunta va a Microsoft para generar la voz.
-- **Nube**: el audio de tus respuestas, extractos de los apuntes, el diálogo y el texto de las preguntas van a OpenAI. La voz en vivo envía el audio del micrófono, el material de estudio y el contexto de la charla.
-- La app no guarda apuntes, audio ni transcripciones. La clave vive en tu `.env`, fuera de Git.
+- **Nube**: el audio de tus respuestas, extractos de los apuntes, el diálogo y el texto de las preguntas van a OpenAI. Con la búsqueda, también van tus apuntes completos, en fragmentos, para calcular los embeddings. La voz en vivo envía el audio del micrófono, el material de estudio y el contexto de la charla.
+- La app no guarda audio ni transcripciones. Para no procesar dos veces los mismos apuntes, el servicio local guarda el texto y los embeddings de los últimos diez en `ai-service/data/rag/`, fuera de Git. Podés borrar esa carpeta cuando quieras. El navegador recuerda el perfil y el modo que elegiste. La clave vive en tu `.env`, fuera de Git.
 - El programa está pensado para uso local. Para ofrecerlo como servicio hacen falta controles adicionales de acceso, privacidad y consumo. Consultá [Seguridad](SECURITY.md).
 
 ## Desarrollo
@@ -109,7 +129,7 @@ El navegador solo habla con la API. La API llama al servicio de voz y a los prov
 npm run dev       # API con recarga automática
 npm test          # tests de la API (Vitest)
 npm run lint      # oxlint
-npm run test:ai   # tests del servicio de voz (pytest), después de npm run ai:instalar
+npm run test:ai   # tests del servicio local (pytest), después de npm run ai:instalar
 ```
 
 ## Contribuir
