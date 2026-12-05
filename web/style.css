@@ -474,6 +474,7 @@ textarea::placeholder { color: #b1a086; }
 .live-rivals button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); opacity: 1; }
 #live-mic, #enable-audio { align-self: start; }
 .results #review {
+  overflow-y: auto;
   padding: 8px 11px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -627,3 +628,79 @@ footer {
 .layout[data-verdict=revealed] .cast,
 .layout[data-verdict=revealed] .scene-caption { opacity: .55; }
 .layout[data-verdict=revealed] .failure-panel { border-color: #946253; }
+
+/* Perfil de voz e IA y estado de la grabación. */
+.engine{display:grid;gap:4px}
+.engine label{color:var(--muted);font-size:12px;font-weight:650}
+.engine select{font-size:13px;padding-block:6px}
+.profile-detail{display:flex;flex-wrap:wrap;gap:2px 10px;margin:0;color:#cdbfa7;font-size:12px}
+.profile-detail .missing{color:#e7a56c;text-decoration:underline dotted;text-underline-offset:3px;cursor:help}
+.engine .voice-note{margin:0;font-size:12px}
+#mic[aria-pressed=true]{border-color:#e07a5f;background:#3a1e17;color:#ffcbb8}
+#mic[aria-pressed=true]::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:#ff7a59;animation:recording 1s ease-in-out infinite}
+@keyframes recording{50%{opacity:.25}}
+@media(prefers-reduced-motion:reduce){#mic[aria-pressed=true]::before{animation:none}}
+#voice-dialog ul{padding-left:18px}
+#voice-dialog p{color:var(--muted);font-size:13px}
+.venue-panel{overflow-y:auto}
+@media(max-width:760px){
+  .profile-detail{display:none}
+  .engine .voice-note{font-size:11px}
+}
+
+/* Personajes que enseñan en el modo Aprender */
+.teaches-tag{position:absolute;inset:8px auto auto 8px;z-index:1;padding:2px 7px;border:1px solid #8fb79a;border-radius:20px;background:#13261acc;color:#bfe3c7;font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+
+/* Modo de la sesión */
+.modes{display:grid;gap:4px;min-width:0;margin:0;padding:0;border:0}
+.modes legend{margin-bottom:4px;padding:0;color:var(--muted);font-size:12px;font-weight:650}
+.mode-options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.mode-options label{position:relative;display:grid;place-items:center;padding:6px 4px;border:1px solid var(--line);border-radius:6px;background:#181512;color:var(--ink);font-size:13px;cursor:pointer}
+.mode-options input{position:absolute;opacity:0;pointer-events:none}
+.mode-options label:has(input:checked){border-color:var(--gold);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+.mode-options label:has(input:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
+.mode-detail{margin:0;color:#cdbfa7;font-size:12px;line-height:1.35}
+/* Explicación, pista y evaluación en cada turno */
+/* El panel se desplaza en lugar de aplastar la explicación, la pregunta o la respuesta. */
+.turn{overflow-y:auto}
+.turn h2,.turn .explanation{flex:none}
+.turn textarea{flex:1 0 auto;min-height:64px}
+#exam[data-step=feedback] h2{font-size:clamp(14px,2.5vh,19px);line-height:1.35}
+.assessment{display:flex;flex-wrap:wrap;align-items:center;gap:3px 8px;margin:0 0 3px;color:var(--muted);font-size:12px}
+.verdict-chip{padding:1px 8px;border:1px solid;border-radius:20px;font-size:10px;font-weight:750;letter-spacing:.06em;text-transform:uppercase}
+.verdict-chip[data-verdict=correcta]{border-color:#8fb79a;background:#13261a;color:#bfe3c7}
+.verdict-chip[data-verdict=incompleta]{border-color:#c9a25b;background:#2b2111;color:#f1d39a}
+.verdict-chip[data-verdict=incorrecta],.verdict-chip[data-verdict="sin respuesta"]{border-color:#c07a63;background:#2c1712;color:#f0b7a4}
+.explanation{max-height:32vh;overflow-y:auto;margin:4px 0 2px;padding:7px 10px;border-left:2px solid var(--gold);border-radius:0 6px 6px 0;background:#1f1a13;font-size:clamp(13px,2vh,15px);line-height:1.4}
+.hint{margin:3px 0 0;color:#efc37f;font-size:13px}
+/* Nota orientativa del modo Rendir */
+.grade{display:flex;align-items:baseline;gap:4px;margin:0 0 4px;color:var(--gold);font:700 clamp(30px,6vh,44px)/1 var(--serif)}
+.grade small{color:var(--muted);font-size:.45em}
+.grade span{margin-left:8px;color:var(--muted);font:600 12px system-ui;letter-spacing:.04em}
+.results #review p{white-space:pre-line}
+@media(max-width:760px){
+  .layout[data-stage=exam]:has(#explanation:not([hidden])){grid-template-rows:minmax(70px,.45fr) minmax(0,1fr)}
+  .turn h2{font-size:clamp(16px,2.8vh,22px)}
+  .explanation{max-height:26vh}
+}
+/* Fuente de la corrección, aviso del historial y repaso */
+.source{flex:none;margin:0 0 4px;font-size:13px;color:var(--muted)}
+.source summary{width:max-content;color:var(--gold);cursor:pointer}
+.source p{max-height:24vh;overflow-y:auto;margin:4px 0 0;padding:6px 9px;border-left:2px solid #6d5330;white-space:pre-line;overflow-wrap:anywhere}
+.venue-panel .past{color:#efc37f}
+.result-actions{display:grid;gap:6px;margin-top:6px}
+.result-actions>button{flex:1;width:auto;margin:0}
+/* En el celular falta alto, no ancho: los dos botones van en una fila. */
+@media(max-width:760px){.result-actions{display:flex}}
+#saved .text-button{padding:0;font-size:12px}
+/* Con el aviso de lo guardado, los apuntes pueden no entrar: el panel se desplaza y los botones quedan a la vista. */
+#setup{overflow-y:auto}
+#setup .material-actions{position:sticky;bottom:0;z-index:1;padding-top:6px;background:var(--panel)}
+@media(max-width:760px){#saved{margin:0;font-size:11px}}
+/* El modo, los temas y el perfil comparten el panel con los escenarios: la grilla no se aplasta, el panel se desplaza. */
+.venue-panel .venues{flex:1 0 auto;grid-template-rows:repeat(3,minmax(48px,1fr))}
+@media(max-width:760px){
+  /* En las tarjetas chicas del celular, la etiqueta tapaba el nombre. La ficha de abajo dice si enseña. */
+  .teaches-tag{display:none}
+  .turn textarea{flex:1 1 auto;min-height:44px}
+}
