@@ -20,7 +20,7 @@ export interface Settings {
   /** Perfil por defecto: demo, local, local-edge, nube o personalizado. */
   profile?: string;
   /** Proveedores del perfil «personalizado». */
-  custom: { stt?: string; llm?: string; tts?: string };
+  custom: { stt?: string; llm?: string; tts?: string; rag?: string };
   openai: {
     key?: string;
     baseUrl: string;
@@ -29,8 +29,10 @@ export interface Settings {
     ttsModel: string;
     realtimeModel: string;
     realtimeTranscribeModel: string;
+    /** Embeddings para buscar en los apuntes (RAG). */
+    embedModel: string;
   };
-  ollama: { url: string; model: string };
+  ollama: { url: string; model: string; embedModel: string };
   aiService: { url: string };
 }
 
@@ -61,6 +63,7 @@ export class SettingsService {
         stt: get('STT_PROVIDER'),
         llm: get('LLM_PROVIDER'),
         tts: get('TTS_PROVIDER'),
+        rag: get('RAG_PROVIDER'),
       },
       openai: {
         key: get('OPENAI_API_KEY'),
@@ -73,10 +76,12 @@ export class SettingsService {
         realtimeModel: get('OPENAI_REALTIME_MODEL') ?? 'gpt-realtime-2.1-mini',
         realtimeTranscribeModel:
           get('OPENAI_REALTIME_TRANSCRIBE_MODEL') ?? 'gpt-transcribe',
+        embedModel: get('OPENAI_EMBED_MODEL') ?? 'text-embedding-3-small',
       },
       ollama: {
         url: trimSlash(get('OLLAMA_URL') ?? 'http://127.0.0.1:11434'),
         model: get('OLLAMA_MODEL') ?? 'gemma3:4b',
+        embedModel: get('OLLAMA_EMBED_MODEL') ?? 'bge-m3',
       },
       aiService: {
         url: trimSlash(get('AI_SERVICE_URL') ?? 'http://127.0.0.1:8001'),

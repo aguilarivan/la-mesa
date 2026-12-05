@@ -31,6 +31,8 @@ let status = null, profileId = localStorage.getItem('la-mesa:perfil') || '';
 let aiFailed = false, sttFailed = false, ttsFailed = false, busy = false, speechId = 0;
 // Lo que dice ahora el personaje, para leerlo y repetirlo.
 let speech = null, summaryVersion = 0;
+// Búsqueda en los apuntes (RAG): el índice pedido para el perfil y el texto, y la colección del oral en curso.
+let notesIndex = null, collection = null, ragFailed = false;
 const modes = {
   aprender:{
     detail:'Te presentan un fragmento de tus apuntes y te preguntan sobre él. Los que no enseñan te piden que se lo expliques.',
@@ -54,6 +56,8 @@ let loadingMaterial = false, setupStep = 'material';
 const recorder = new Recorder(transcribe);
 const player = new SpeechPlayer($('voice-audio'));
 const roles = [['stt','Escucha'],['llm','Pregunta'],['tts','Habla']];
+// Opcional: sin ella, la mesa elige los fragmentos de los apuntes por palabras clave.
+const searchRole = ['rag','Busca'];
 const modeReady = loadStatus();
 async function loadStatus() {
   try {
@@ -94,8 +98,9 @@ function describeProfile() {
     $('profile-privacy').textContent = 'Sin conexión con la API: se usan el dictado y la voz del navegador.';
     return;
   }
-  const pieces = roles.map(([role])=>profile[role]);
-  $('profile-detail').replaceChildren(...roles.map(([role,verb])=>{
+  const shown = [...roles,searchRole].filter(([role])=>profile[role]);
+  const pieces = shown.map(([role])=>profile[role]);
+  $('profile-detail').replaceChildren(...shown.map(([role,verb])=>{
     const piece = profile[role];
     const item = node('span',verb+': '+piece.label+(piece.available ? '' : ' · no disponible'));
     if (!piece.available) {
@@ -105,11 +110,31 @@ function describeProfile() {
     return item;
   }));
   const destinations = [...new Set(pieces.filter(piece=>piece.available && piece.sendsTo).map(piece=>piece.sendsTo))];
-  const missing = pieces.find(piece=>!piece.available);
+  const missing = roles.map(([role])=>profile[role]).find(piece=>!piece.available);
+  const search = profile.rag;
   $('profile-privacy').textContent = [
     destinations.length ? 'Salen datos hacia: '+destinations.join(', ')+'.' : 'Todo queda en tu computadora.',
-    missing ? missing.reason+' Mientras tanto lo resuelve el navegador.' : ''
+    missing ? missing.reason+' Mientras tanto lo resuelve el navegador.' :
+      search && !search.available ? search.reason+' Mientras tanto, la mesa elige los fragmentos de tus apuntes por palabras clave.' : ''
   ].filter(Boolean).join(' ');
+}
+/** Indexa los apuntes para buscar en ellos durante el oral. Devuelve la colección, o null si no se puede. */
+function indexNotes() {
+  if (!usesAi() || !serverPiece('rag')) return Promise.resolve(null);
+  const text = $('material').value.slice(0,200000);
+  const key = profileId+'\n'+text;
+  if (notesIndex?.key === key) return notesIndex.promise;
+  const promise = fetch('/rag/index',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({profile:profileId,text})
+  }).then(async response=>{
+    if (!response.ok) throw Error('Búsqueda no disponible');
+    return (await response.json()).collection || null;
+  }).catch(()=>null);
+  notesIndex = {key,promise};
+  // Si falló, el próximo intento vuelve a probar.
+  promise.then(value=>{ if (!value && notesIndex?.promise === promise) notesIndex = null; });
+  return promise;
 }
 $('profile').onchange = ()=>{
   profileId = $('profile').value;
@@ -117,6 +142,7 @@ $('profile').onchange = ()=>{
   aiFailed = sttFailed = ttsFailed = false;
   describeProfile();
   updateMode();
+  if (setupStep === 'venue') indexNotes();
 };
 function updateMode() {
   const live = status?.live?.available === true;
@@ -473,8 +499,18 @@ function answerPages({item,answer}) {
     {label:item.ch.name+' · Pregunta',text:item.question},
     {label:'Tu respuesta'+(answer.usedHint ? ' · con pista' : ''),text:answer.value || 'Sin respuesta.'},
     {label:'Evaluación · '+verdictLabel(evaluation),text:detail || 'Pasaste la pregunta.'},
-    {label:'Extracto de tus apuntes',text:item.source.quote}
+    {label:'Extracto de tus apuntes',text:item.source.quote},
+    ...consultedPages(item,answer)
   ];
+}
+// Hasta dos fragmentos más que encontró la búsqueda en los apuntes, cada uno en su página.
+function consultedPages(item,answer) {
+  const sources = answer.sources?.length ? answer.sources : item.sources || [];
+  const start = item.source.quote.slice(0,60);
+  return sources.filter(source=>!source.text.includes(start)).slice(0,2).map(({text})=>({
+    label:'Fragmento que consultó la mesa',
+    text:'«'+(text.length > 240 ? text.slice(0,text.lastIndexOf(' ',240)).trim()+'…' : text)+'»'
+  }));
 }
 async function finish() {
   stopMic();
@@ -550,7 +586,10 @@ $('to-rivals').onclick = ()=>{
 $('back-material').onclick = ()=>setStep('material');
 $('back-rivals').onclick = ()=>setStep('rivals');
 $('to-venue').onclick = ()=>{
-  if (stage.seats.length) setStep('venue');
+  if (!stage.seats.length) return;
+  setStep('venue');
+  // Los apuntes se indexan mientras elegís el escenario y el modo.
+  modeReady.then(indexNotes);
 };
 $('voice-help').onclick = ()=>$('voice-dialog').showModal();
 function relatedNotes(source,answer = '') {
@@ -571,7 +610,7 @@ async function requestTurn(item,phase,answer = '') {
         topic:item.source.topic, passage:item.source.quote,
         notes:relatedNotes(item.source,answer),
         history:answers.map((entry,i)=>({teacher:questions[i].ch.name,question:questions[i].question,answer:entry.value})),
-        question:item.question || '', answer
+        question:item.question || '', answer, collection:collection || undefined
       })
     });
     if (!response.ok) throw Error('IA no disponible');
@@ -624,6 +663,7 @@ function localHint(item) {
 function applyOpening(item,opening) {
   item.question = opening?.question || item.ch.ask(item.source.topic);
   item.hint = opening?.hint || '';
+  item.sources = opening?.sources || [];
   if (mode === 'aprender') item.explanation = opening?.explanation || item.ch.intro+' «'+item.source.quote+'»';
 }
 /** Abre el turno siguiente, que empieza con un fragmento nuevo, o cierra la mesa. */
@@ -662,7 +702,7 @@ async function submit(passed) {
     const outcome = willFollow || value ? await requestTurn(item,willFollow ? 'repregunta' : 'devolución',value) : null;
     const evaluation = evaluate(item,value,matches,outcome);
     const feedback = value ? outcome?.feedback || localFeedback(item,evaluation) : '';
-    answers.push({value,matches,feedback,evaluation,usedHint:Boolean(item.hintShown)});
+    answers.push({value,matches,feedback,evaluation,usedHint:Boolean(item.hintShown),sources:outcome?.sources || []});
     turn++;
     if (willFollow) {
       next.question = outcome?.question || localFollowUp(item,value,matches);
@@ -864,17 +904,27 @@ $('start').onclick = async()=>{
   });
   turn = 0;
   answers = [];
-  aiFailed = false;
+  aiFailed = ragFailed = false;
+  collection = null;
   $('start').disabled = true;
   await modeReady;
   updateMode();
+  if (usesAi() && serverPiece('rag')) {
+    $('venue-status').textContent = 'Preparando la búsqueda en tus apuntes…';
+    collection = await indexNotes();
+    ragFailed = !collection;
+    $('venue-status').textContent = '';
+  }
   $('start').disabled = false;
+  // Si mientras tanto volviste a otro paso, el oral no arranca.
+  if ($('venue-panel').hidden) return;
   show('exam',...modes[mode].exam);
   for (const id of ['assessment','reaction','explanation']) $(id).hidden = true;
   $('question').textContent = '';
   examStep('answer');
   await advance();
   if (aiFailed) $('exam-status').textContent = 'La IA no respondió. Seguimos con repreguntas locales.';
+  else if (ragFailed) $('exam-status').textContent = 'No se pudo preparar la búsqueda en tus apuntes: la mesa usa los fragmentos que coinciden por palabras clave.';
   $('title').focus({preventScroll:true});
 };
 $('restart').onclick = ()=>{

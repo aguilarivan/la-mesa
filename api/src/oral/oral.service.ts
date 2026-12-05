@@ -2,7 +2,7 @@ import { HttpException, Injectable } from '@nestjs/common';
 import { CharactersService } from '../characters/characters.service.js';
 import { badRequest, upstreamFailed } from '../common/errors.js';
 import { ProviderRegistry } from '../providers/provider-registry.service.js';
-import type { JsonRequest } from '../providers/provider.types.js';
+import type { JsonRequest, RagMatch } from '../providers/provider.types.js';
 import {
   verdicts,
   type Mode,
@@ -83,6 +83,12 @@ export interface Evaluation {
   criteria?: boolean[];
 }
 
+/** Un fragmento de los apuntes que encontró la búsqueda (RAG). */
+export interface Source {
+  text: string;
+  score: number;
+}
+
 export interface OralTurn {
   /** Modo aprender, apertura: el personaje presenta el fragmento. */
   explanation: string;
@@ -91,7 +97,13 @@ export interface OralTurn {
   /** Reacción a la última respuesta. */
   feedback: string;
   evaluation?: Evaluation;
+  /** Los fragmentos más parecidos que se le pasaron al modelo. */
+  sources?: Source[];
 }
+
+/** Fragmentos que se buscan por turno y cuántos se devuelven como fuentes. */
+const SEARCHED = 6;
+const SHOWN = 3;
 
 export interface OralSummary {
   comment: string;
@@ -132,6 +144,7 @@ export class OralService {
     if (!character) throw badRequest();
     const { mode, phase } = input;
     const teaching = mode === 'aprender' && phase === 'apertura';
+    const context = await this.context(input);
     const payload = {
       mode,
       phase,
@@ -140,7 +153,7 @@ export class OralService {
       ...(phase === 'apertura' ? {} : { rubric: character.rubric }),
       topic: input.topic,
       passage: input.passage,
-      notes: input.notes,
+      notes: context.notes,
       history: input.history,
       question: input.question,
       answer: input.answer,
@@ -168,7 +181,46 @@ export class OralService {
       );
       if (evaluation) turn.evaluation = evaluation;
     }
+    if (context.sources.length) turn.sources = context.sources;
     return turn;
+  }
+
+  /**
+   * Con apuntes indexados, el contexto son los fragmentos más parecidos al
+   * tema, la pregunta y la respuesta, en el orden de los apuntes. Si la
+   * búsqueda falla, alcanzan los que eligió el navegador por palabras clave.
+   */
+  private async context(
+    input: TurnInput,
+  ): Promise<{ notes: string; sources: Source[] }> {
+    const fallback = { notes: input.notes, sources: [] };
+    if (!input.collection) return fallback;
+    const query = [
+      input.topic,
+      input.passage.slice(0, 400),
+      input.question,
+      input.answer,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    let matches: RagMatch[];
+    try {
+      matches = await this.registry
+        .ragFor(input.profile)
+        .search(input.collection, query, SEARCHED);
+    } catch {
+      return fallback;
+    }
+    if (!matches.length) return fallback;
+    return {
+      notes: matches
+        .toSorted((a, b) => a.chunk - b.chunk)
+        .map((match) => match.text)
+        .join('\n\n'),
+      sources: matches
+        .slice(0, SHOWN)
+        .map(({ text, score }) => ({ text, score })),
+    };
   }
 
   async summary(input: SummaryInput): Promise<OralSummary> {

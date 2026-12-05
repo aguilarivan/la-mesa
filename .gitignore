@@ -9,3 +9,4 @@ dist/
 .pytest_cache/
 ai-service/voices/*.onnx
 ai-service/voices/*.onnx.json
+ai-service/data/

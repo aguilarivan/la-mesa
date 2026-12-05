@@ -21,6 +21,21 @@ describe('perfiles', () => {
     expect(defaultProfileId(settings, profiles)).toBe('nube');
   });
 
+  it('busca en los apuntes con el mismo proveedor que piensa', () => {
+    const rag = Object.fromEntries(
+      availableProfiles(settingsWith({})).map((profile) => [
+        profile.id,
+        profile.rag,
+      ]),
+    );
+    expect(rag).toEqual({
+      demo: 'keywords',
+      local: 'ollama',
+      'local-edge': 'ollama',
+      nube: 'openai',
+    });
+  });
+
   it('respeta PROFILE', () => {
     const settings = settingsWith({ PROFILE: 'demo' });
     expect(defaultProfileId(settings, availableProfiles(settings))).toBe(
@@ -33,6 +48,7 @@ describe('perfiles', () => {
       STT_PROVIDER: 'whisper',
       LLM_PROVIDER: 'openai',
       TTS_PROVIDER: 'edge',
+      RAG_PROVIDER: 'ollama',
     });
     const profiles = availableProfiles(settings);
     expect(profiles.at(-1)).toMatchObject({
@@ -40,20 +56,27 @@ describe('perfiles', () => {
       stt: 'whisper',
       llm: 'openai',
       tts: 'edge',
+      rag: 'ollama',
     });
     // Para elegirlo al abrir hace falta PROFILE=personalizado.
     expect(defaultProfileId(settings, profiles)).toBe('nube');
   });
 
   it('completa «personalizado» con el navegador y avisa los valores mal escritos', () => {
-    const settings = settingsWith({ STT_PROVIDER: 'wisper', PROFILE: 'nubes' });
+    const settings = settingsWith({
+      STT_PROVIDER: 'wisper',
+      RAG_PROVIDER: 'chroma',
+      PROFILE: 'nubes',
+    });
     expect(availableProfiles(settings).at(-1)).toMatchObject({
       stt: 'browser',
       llm: 'rules',
       tts: 'browser',
+      rag: 'keywords',
     });
     expect(configWarnings(settings)).toEqual([
       expect.stringContaining('STT_PROVIDER=wisper'),
+      expect.stringContaining('RAG_PROVIDER=chroma'),
       expect.stringContaining('PROFILE=nubes'),
       expect.stringContaining('falta OPENAI_API_KEY'),
     ]);

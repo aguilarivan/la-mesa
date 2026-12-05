@@ -3,18 +3,25 @@ import type { Settings } from './settings.service.js';
 export const sttIds = ['browser', 'whisper', 'openai'] as const;
 export const llmIds = ['rules', 'ollama', 'openai'] as const;
 export const ttsIds = ['browser', 'piper', 'edge', 'openai'] as const;
+/** keywords: el navegador elige los apuntes relacionados por palabras clave. */
+export const ragIds = ['keywords', 'ollama', 'openai'] as const;
 
 export type SttId = (typeof sttIds)[number];
 export type LlmId = (typeof llmIds)[number];
 export type TtsId = (typeof ttsIds)[number];
+export type RagId = (typeof ragIds)[number];
 
-/** Qué proveedor se usa para escuchar (STT), pensar (LLM) y hablar (TTS). */
+/**
+ * Qué proveedor se usa para escuchar (STT), pensar (LLM), hablar (TTS) y
+ * buscar en los apuntes (RAG).
+ */
 export interface Profile {
   id: string;
   label: string;
   stt: SttId;
   llm: LlmId;
   tts: TtsId;
+  rag: RagId;
 }
 
 export const presets: readonly Profile[] = [
@@ -24,14 +31,23 @@ export const presets: readonly Profile[] = [
     stt: 'browser',
     llm: 'rules',
     tts: 'browser',
+    rag: 'keywords',
   },
-  { id: 'local', label: 'Local', stt: 'whisper', llm: 'ollama', tts: 'piper' },
+  {
+    id: 'local',
+    label: 'Local',
+    stt: 'whisper',
+    llm: 'ollama',
+    tts: 'piper',
+    rag: 'ollama',
+  },
   {
     id: 'local-edge',
     label: 'Local + Edge',
     stt: 'whisper',
     llm: 'ollama',
     tts: 'edge',
+    rag: 'ollama',
   },
   {
     id: 'nube',
@@ -39,6 +55,7 @@ export const presets: readonly Profile[] = [
     stt: 'openai',
     llm: 'openai',
     tts: 'openai',
+    rag: 'openai',
   },
 ];
 
@@ -49,8 +66,8 @@ const isOneOf = <T extends string>(
 
 /** Los perfiles fijos y, si el `.env` define algún proveedor, «personalizado». */
 export function availableProfiles(settings: Settings): Profile[] {
-  const { stt, llm, tts } = settings.custom;
-  if (!stt && !llm && !tts) return [...presets];
+  const { stt, llm, tts, rag } = settings.custom;
+  if (!stt && !llm && !tts && !rag) return [...presets];
   return [
     ...presets,
     {
@@ -59,6 +76,7 @@ export function availableProfiles(settings: Settings): Profile[] {
       stt: isOneOf(sttIds, stt) ? stt : 'browser',
       llm: isOneOf(llmIds, llm) ? llm : 'rules',
       tts: isOneOf(ttsIds, tts) ? tts : 'browser',
+      rag: isOneOf(ragIds, rag) ? rag : 'keywords',
     },
   ];
 }
@@ -84,6 +102,7 @@ export function configWarnings(settings: Settings): string[] {
   check('STT_PROVIDER', sttIds, settings.custom.stt);
   check('LLM_PROVIDER', llmIds, settings.custom.llm);
   check('TTS_PROVIDER', ttsIds, settings.custom.tts);
+  check('RAG_PROVIDER', ragIds, settings.custom.rag);
   const profiles = availableProfiles(settings);
   check(
     'PROFILE',
@@ -95,7 +114,9 @@ export function configWarnings(settings: Settings): string[] {
   );
   const usesOpenAi =
     preferred &&
-    [preferred.stt, preferred.llm, preferred.tts].includes('openai');
+    [preferred.stt, preferred.llm, preferred.tts, preferred.rag].includes(
+      'openai',
+    );
   if (usesOpenAi && !settings.openai.key) {
     warnings.push(
       `El perfil «${preferred.label}» usa OpenAI y falta OPENAI_API_KEY: ejecutá «npm run configurar-voz». Mientras tanto se usan el navegador y las repreguntas por reglas.`,

@@ -73,6 +73,7 @@
       <button type="button" id="start" class="secondary practice-text">Practicar por texto</button>
         </div>
       </div>
+      <p class="status" id="venue-status" role="status"></p>
       <div class="engine">
         <label for="profile">Voz e IA</label>
         <select id="profile"><option value="demo">Demo sin IA</option></select>
@@ -128,11 +129,11 @@
   <h2 id="voice-dialog-title">Perfiles de voz e IA</h2>
   <ul>
     <li><strong>Demo sin IA</strong>: funciona siempre, con el dictado y la voz del navegador.</li>
-    <li><strong>Local</strong>: ejecutá <code>npm run ai:instalar</code>, <code>npm run ai:voz</code> y <code>npm run ai</code>. Para las preguntas, instalá <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a> y ejecutá <code>ollama pull gemma3:4b</code>.</li>
+    <li><strong>Local</strong>: ejecutá <code>npm run ai:instalar</code>, <code>npm run ai:voz</code> y <code>npm run ai</code>. Para las preguntas, instalá <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a> y ejecutá <code>ollama pull gemma3:4b</code>. Para buscar en tus apuntes, también <code>ollama pull bge-m3</code>.</li>
     <li><strong>Local + Edge</strong>: como Local, pero habla con Edge TTS, que necesita internet.</li>
-    <li><strong>Nube (OpenAI)</strong>: creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a> y ejecutá <code>npm run configurar-voz</code>. También habilita la voz en vivo.</li>
+    <li><strong>Nube (OpenAI)</strong>: creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a> y ejecutá <code>npm run configurar-voz</code>. También habilita la voz en vivo. Para buscar en tus apuntes con embeddings, iniciá además el servicio local con <code>npm run ai:instalar</code> y <code>npm run ai</code>.</li>
   </ul>
-  <p>Después recargá La Mesa. Lo que falte en un perfil lo resuelve el navegador.</p>
+  <p>Después recargá La Mesa. Lo que falte en un perfil lo resuelve el navegador. Sin la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave.</p>
   <form method="dialog"><button class="primary">Listo</button></form>
 </dialog>
 </body>

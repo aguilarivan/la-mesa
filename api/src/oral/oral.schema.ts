@@ -43,6 +43,12 @@ export const turnSchema = z.object({
     .transform((items) => items.slice(-8)),
   question: clipped(450),
   answer: clipped(2500),
+  /** Los apuntes indexados con /rag/index. Sin colección, se usa `notes`. */
+  collection: z
+    .string()
+    .regex(/^[0-9a-f]{24}$/)
+    .optional()
+    .catch(undefined),
 });
 
 export type TurnInput = z.infer<typeof turnSchema>;

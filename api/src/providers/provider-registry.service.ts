@@ -5,6 +5,7 @@ import {
   defaultProfileId,
   type LlmId,
   type Profile,
+  type RagId,
   type SttId,
   type TtsId,
 } from '../config/profiles.js';
@@ -24,9 +25,11 @@ import {
 import type {
   LlmProvider,
   ProviderStatus,
+  RagProvider,
   SttProvider,
   TtsProvider,
 } from './provider.types.js';
+import { OllamaRagProvider, OpenAiRagProvider } from './rag.providers.js';
 
 export interface PieceStatus extends ProviderStatus {
   id: string;
@@ -42,6 +45,7 @@ export interface ProfileStatus {
   stt: PieceStatus;
   llm: PieceStatus;
   tts: PieceStatus;
+  rag: PieceStatus;
 }
 
 export interface StatusReport {
@@ -63,7 +67,10 @@ const inBrowser = {
     // Algunas voces, como las de Google en Chrome, se generan en línea.
     sendsTo: 'el proveedor de voz del navegador (si la voz es en línea)',
   },
+  rag: { id: 'keywords', label: 'Palabras clave' },
 };
+
+type AnyProvider = SttProvider | LlmProvider | TtsProvider | RagProvider;
 
 /** Elige qué proveedor atiende cada pedido según el perfil. */
 @Injectable()
@@ -71,6 +78,10 @@ export class ProviderRegistry {
   private readonly sttProviders: Record<Exclude<SttId, 'browser'>, SttProvider>;
   private readonly llmProviders: Record<Exclude<LlmId, 'rules'>, LlmProvider>;
   private readonly ttsProviders: Record<Exclude<TtsId, 'browser'>, TtsProvider>;
+  private readonly ragProviders: Record<
+    Exclude<RagId, 'keywords'>,
+    RagProvider
+  >;
 
   constructor(
     private readonly settings: SettingsService,
@@ -82,10 +93,13 @@ export class ProviderRegistry {
     openaiTts: OpenAiTtsProvider,
     edgeTts: EdgeTtsProvider,
     piperTts: PiperTtsProvider,
+    openaiRag: OpenAiRagProvider,
+    ollamaRag: OllamaRagProvider,
   ) {
     this.sttProviders = { openai: openaiStt, whisper: whisperStt };
     this.llmProviders = { openai: openaiLlm, ollama: ollamaLlm };
     this.ttsProviders = { openai: openaiTts, edge: edgeTts, piper: piperTts };
+    this.ragProviders = { openai: openaiRag, ollama: ollamaRag };
   }
 
   profile(id?: string): Profile {
@@ -115,12 +129,18 @@ export class ProviderRegistry {
     return this.ttsProviders[tts];
   }
 
+  ragFor(profileId?: string): RagProvider {
+    const { rag } = this.profile(profileId);
+    if (rag === 'keywords') throw handledByBrowser();
+    return this.ragProviders[rag];
+  }
+
   async status(): Promise<StatusReport> {
     const settings = this.settings.current();
     const profiles = availableProfiles(settings);
     const checks = new Map<object, Promise<ProviderStatus>>();
     const describe = async (
-      provider: SttProvider | LlmProvider | TtsProvider | undefined,
+      provider: AnyProvider | undefined,
       fallback: { id: string; label: string; sendsTo?: string },
     ): Promise<PieceStatus> => {
       if (!provider) return { ...fallback, runsIn: 'browser', available: true };
@@ -153,6 +173,12 @@ export class ProviderRegistry {
             ? undefined
             : this.ttsProviders[profile.tts],
           inBrowser.tts,
+        ),
+        rag: await describe(
+          profile.rag === 'keywords'
+            ? undefined
+            : this.ragProviders[profile.rag],
+          inBrowser.rag,
         ),
       })),
     );

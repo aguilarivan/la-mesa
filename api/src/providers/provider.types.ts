@@ -1,5 +1,5 @@
 import type { Character } from '../characters/character.schema.js';
-import type { LlmId, SttId, TtsId } from '../config/profiles.js';
+import type { LlmId, RagId, SttId, TtsId } from '../config/profiles.js';
 
 export interface ProviderStatus {
   available: boolean;
@@ -46,4 +46,26 @@ export interface SpeechAudio {
 
 export interface TtsProvider extends ProviderInfo<TtsId> {
   synthesize(text: string, character: Character): Promise<SpeechAudio>;
+}
+
+export interface RagIndex {
+  /** Identifica los apuntes indexados: se manda en cada turno del oral. */
+  collection: string;
+  chunks: number;
+  /** Ya estaban indexados: no se volvieron a procesar. */
+  cached: boolean;
+}
+
+export interface RagMatch {
+  text: string;
+  /** Posición del fragmento en los apuntes. */
+  chunk: number;
+  /** Parecido con la búsqueda, de 0 a 1. */
+  score: number;
+}
+
+/** Busca en los apuntes con embeddings (RAG), en el servicio de Python. */
+export interface RagProvider extends ProviderInfo<RagId> {
+  index(text: string): Promise<RagIndex>;
+  search(collection: string, query: string, k: number): Promise<RagMatch[]>;
 }

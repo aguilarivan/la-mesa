@@ -114,6 +114,15 @@ describe('GET /ai/status', () => {
       available: false,
       reason: expect.stringContaining('npm run ai'),
     });
+    const demo = body.profiles.find(
+      (profile: { id: string }) => profile.id === 'demo',
+    );
+    expect(demo.rag).toEqual({
+      id: 'keywords',
+      label: 'Palabras clave',
+      runsIn: 'browser',
+      available: true,
+    });
   });
 
   it('con el servicio local y la clave informa qué está listo', async () => {
@@ -124,9 +133,11 @@ describe('GET /ai/status', () => {
               whisper: { available: true },
               edge: { available: true },
               piper: { available: false, reason: 'Falta la voz.' },
+              'rag-openai': { available: true },
+              'rag-ollama': { available: true },
             },
           })
-        : json({ models: [] }),
+        : json({ models: [{ name: 'gemma3:4b' }] }),
     );
     const { body } = await api().get('/ai/status').expect(200);
     const byId = Object.fromEntries(
@@ -148,10 +159,26 @@ describe('GET /ai/status', () => {
       available: true,
       sendsTo: 'OpenAI',
     });
+    expect(byId.nube.rag).toMatchObject({
+      id: 'openai',
+      label: 'Embeddings de OpenAI',
+      runsIn: 'server',
+      available: true,
+      sendsTo: 'OpenAI',
+    });
+    expect(byId.local.llm).toMatchObject({ id: 'ollama', available: true });
+    expect(byId.local.rag).toMatchObject({
+      id: 'ollama',
+      available: false,
+      reason: 'Falta el modelo: ejecutá «ollama pull bge-m3».',
+    });
     expect(body.live).toEqual({ available: true });
-    // El estado del servicio local se consulta una sola vez para los tres motores.
+    // El servicio local y Ollama se consultan una sola vez para todos los motores.
     expect(
       http.calls.filter((call) => call.url.endsWith('/health')),
+    ).toHaveLength(1);
+    expect(
+      http.calls.filter((call) => call.url.endsWith('/api/tags')),
     ).toHaveLength(1);
   });
 });
@@ -258,6 +285,40 @@ describe('POST /ai/turn', () => {
     expect(http.calls[0].url).toBe('http://127.0.0.1:11434/api/chat');
   });
 
+  it('con apuntes indexados busca los fragmentos y los devuelve como fuentes', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' }, (url) =>
+      url.endsWith('/rag/search')
+        ? json({
+            results: [
+              { text: 'Su capacidad es limitada.', chunk: 3, score: 0.82 },
+              { text: 'Memoria de trabajo: dura poco.', chunk: 0, score: 0.8 },
+            ],
+          })
+        : json({
+            choices: [{ message: { content: '{"question":"¿Cuánto dura?"}' } }],
+          }),
+    );
+    const collection = 'c0ffee'.repeat(4);
+    const response = await api()
+      .post('/ai/turn')
+      .send(turn({ profile: 'nube', topic: 'Memoria de trabajo', collection }));
+    expect(response.status).toBe(200);
+    expect(response.body.sources).toEqual([
+      { text: 'Su capacidad es limitada.', score: 0.82 },
+      { text: 'Memoria de trabajo: dura poco.', score: 0.8 },
+    ]);
+    const [search, chat] = http.calls;
+    expect(search.url).toBe('http://127.0.0.1:8001/rag/search');
+    expect(JSON.parse(search.init.body as string)).toMatchObject({
+      collection,
+      k: 6,
+    });
+    const sent = JSON.parse(chat.init.body as string);
+    expect(JSON.parse(sent.messages[1].content).notes).toBe(
+      'Memoria de trabajo: dura poco.\n\nSu capacidad es limitada.',
+    );
+  });
+
   it('rechaza datos inválidos', async () => {
     await start();
     for (const changes of [{ phase: 'cualquiera' }, { mode: 'dormir' }]) {
@@ -283,6 +344,81 @@ describe('POST /ai/turn', () => {
       .set('Content-Type', 'text/plain')
       .send('hola');
     expect(response.status).toBe(415);
+  });
+});
+
+describe('POST /rag/index', () => {
+  const notes = 'Memoria de trabajo: mantiene información por poco tiempo.';
+
+  it('indexa los apuntes en el servicio local con el modelo del perfil', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' }, () =>
+      json({ collection: 'ab'.repeat(12), chunks: 1, cached: false }),
+    );
+    const response = await api()
+      .post('/rag/index')
+      .send({ profile: 'nube', text: notes });
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toEqual({
+      collection: 'ab'.repeat(12),
+      chunks: 1,
+      cached: false,
+    });
+    expect(http.calls[0].url).toBe('http://127.0.0.1:8001/rag/index');
+    expect(JSON.parse(http.calls[0].init.body as string)).toEqual({
+      provider: 'openai',
+      model: 'text-embedding-3-small',
+      text: notes,
+    });
+  });
+
+  it('usa el modelo de embeddings de Ollama en los perfiles locales', async () => {
+    await start({ OLLAMA_EMBED_MODEL: 'nomic-embed-text' }, () =>
+      json({ collection: 'cd'.repeat(12), chunks: 1, cached: true }),
+    );
+    await api().post('/rag/index').send({ profile: 'local', text: notes });
+    expect(JSON.parse(http.calls[0].init.body as string)).toMatchObject({
+      provider: 'ollama',
+      model: 'nomic-embed-text',
+    });
+  });
+
+  it('acepta apuntes largos', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' }, () =>
+      json({ collection: 'ef'.repeat(12), chunks: 300, cached: false }),
+    );
+    const response = await api()
+      .post('/rag/index')
+      .send({ profile: 'nube', text: 'Memoria episódica. '.repeat(10_000) });
+    expect(response.status).toBe(200);
+  });
+
+  it('en demo avisa que los apuntes se eligen en el navegador', async () => {
+    await start();
+    const response = await api()
+      .post('/rag/index')
+      .send({ profile: 'demo', text: notes });
+    expect(response.status).toBe(409);
+  });
+
+  it('rechaza apuntes vacíos', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' });
+    const response = await api()
+      .post('/rag/index')
+      .send({ profile: 'nube', text: '   ' });
+    expect(response.status).toBe(400);
+  });
+
+  it('explica cómo iniciar el servicio local si no responde', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' });
+    const response = await api()
+      .post('/rag/index')
+      .send({ profile: 'nube', text: notes });
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      error:
+        'El servicio local no responde en http://127.0.0.1:8001. Inicialo con «npm run ai».',
+    });
   });
 });
 

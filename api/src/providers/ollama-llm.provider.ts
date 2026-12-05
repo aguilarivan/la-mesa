@@ -2,6 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { upstreamFailed } from '../common/errors.js';
 import { FETCH, type Fetch } from '../common/fetch.js';
 import { SettingsService } from '../config/settings.service.js';
+import { OllamaModels } from './ollama.models.js';
 import type {
   JsonRequest,
   LlmProvider,
@@ -13,43 +14,15 @@ import type {
 export class OllamaLlmProvider implements LlmProvider {
   readonly id = 'ollama' as const;
   readonly label = 'Ollama (local)';
-  private cached?: { at: number; key: string; status: ProviderStatus };
 
   constructor(
     private readonly settings: SettingsService,
     @Inject(FETCH) private readonly http: Fetch,
+    private readonly models: OllamaModels,
   ) {}
 
-  async status(): Promise<ProviderStatus> {
-    const { url, model } = this.settings.current().ollama;
-    const key = `${url} ${model}`;
-    if (this.cached?.key === key && Date.now() - this.cached.at < 3000) {
-      return this.cached.status;
-    }
-    let status: ProviderStatus;
-    try {
-      const response = await this.http(`${url}/api/tags`, {
-        signal: AbortSignal.timeout(1500),
-      });
-      const data = (await response.json()) as {
-        models?: { name?: string; model?: string }[];
-      };
-      const installed = (data.models ?? []).flatMap((item) => [
-        item.name,
-        item.model,
-      ]);
-      const wanted = model.includes(':') ? [model] : [model, `${model}:latest`];
-      status = installed.some((name) => name && wanted.includes(name))
-        ? { available: true }
-        : {
-            available: false,
-            reason: `Falta el modelo: ejecutá «ollama pull ${model}».`,
-          };
-    } catch {
-      status = { available: false, reason: `Ollama no responde en ${url}.` };
-    }
-    this.cached = { at: Date.now(), key, status };
-    return status;
+  status(): Promise<ProviderStatus> {
+    return this.models.status(this.settings.current().ollama.model);
   }
 
   async generateJson(request: JsonRequest): Promise<unknown> {

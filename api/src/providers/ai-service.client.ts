@@ -5,10 +5,13 @@ import { SettingsService } from '../config/settings.service.js';
 import type {
   AudioInput,
   ProviderStatus,
+  RagIndex,
+  RagMatch,
   SpeechAudio,
 } from './provider.types.js';
 
-export type LocalEngine = 'whisper' | 'edge' | 'piper';
+export type LocalEngine =
+  'whisper' | 'edge' | 'piper' | 'rag-openai' | 'rag-ollama';
 
 interface EngineReport {
   available?: boolean;
@@ -25,13 +28,22 @@ export interface LocalSpeechRequest {
   speaker?: number;
 }
 
-/** Cliente del servicio en Python (ai-service/): Whisper local, Edge TTS y Piper. */
+export interface RagIndexRequest {
+  provider: 'openai' | 'ollama';
+  model: string;
+  text: string;
+}
+
+/**
+ * Cliente del servicio en Python (ai-service/): Whisper local, Edge TTS,
+ * Piper y la búsqueda en los apuntes con LangChain.
+ */
 @Injectable()
 export class AiServiceClient {
   private cached?: {
     at: number;
     url: string;
-    engines: Record<string, EngineReport> | null;
+    engines: Promise<Record<string, EngineReport> | null>;
   };
 
   constructor(
@@ -85,24 +97,69 @@ export class AiServiceClient {
     return { audio: Buffer.from(await response.arrayBuffer()), mimeType };
   }
 
-  private async engines(url: string) {
+  async ragIndex(request: RagIndexRequest): Promise<RagIndex> {
+    const response = await this.call('/rag/index', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(request),
+      // Con Ollama en CPU, unos apuntes largos tardan en procesarse.
+      timeoutMs: 600_000,
+    });
+    const data = (await response.json()) as Partial<RagIndex>;
+    if (typeof data.collection !== 'string') {
+      throw upstreamFailed('El servicio local no devolvió el índice.');
+    }
+    return {
+      collection: data.collection,
+      chunks: Number(data.chunks) || 0,
+      cached: data.cached === true,
+    };
+  }
+
+  async ragSearch(
+    collection: string,
+    query: string,
+    k: number,
+  ): Promise<RagMatch[]> {
+    const response = await this.call('/rag/search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ collection, query, k }),
+      timeoutMs: 30_000,
+    });
+    const data = (await response.json()) as { results?: unknown };
+    if (!Array.isArray(data.results)) {
+      throw upstreamFailed('El servicio local no devolvió la búsqueda.');
+    }
+    return data.results.flatMap((item: Partial<RagMatch>) =>
+      typeof item?.text === 'string'
+        ? [
+            {
+              text: item.text,
+              chunk: Number(item.chunk) || 0,
+              score: Number(item.score) || 0,
+            },
+          ]
+        : [],
+    );
+  }
+
+  /** Se pide como mucho cada 3 segundos; los pedidos simultáneos comparten la consulta. */
+  private engines(url: string): Promise<Record<string, EngineReport> | null> {
     if (this.cached?.url === url && Date.now() - this.cached.at < 3000) {
       return this.cached.engines;
     }
-    let engines: Record<string, EngineReport> | null = null;
-    try {
-      const response = await this.http(`${url}/health`, {
-        signal: AbortSignal.timeout(1500),
-      });
-      if (response.ok) {
+    const engines = this.http(`${url}/health`, {
+      signal: AbortSignal.timeout(1500),
+    })
+      .then(async (response) => {
+        if (!response.ok) return null;
         const data = (await response.json()) as {
           engines?: Record<string, EngineReport>;
         };
-        engines = data.engines ?? {};
-      }
-    } catch {
-      engines = null;
-    }
+        return data.engines ?? {};
+      })
+      .catch(() => null);
     this.cached = { at: Date.now(), url, engines };
     return engines;
   }

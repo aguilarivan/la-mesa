@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 SERVICE_DIR = Path(__file__).resolve().parents[1]
@@ -34,6 +34,11 @@ class Settings:
     whisper_compute_type: str = "int8"
     piper_voice: str = "es_AR-daniela-high"
     voices_dir: Path = SERVICE_DIR / "voices"
+    # Búsqueda en los apuntes (RAG). La clave queda fuera de repr para no aparecer en un log.
+    openai_api_key: str | None = field(default=None, repr=False)
+    openai_base_url: str = "https://api.openai.com/v1"
+    ollama_url: str = "http://127.0.0.1:11434"
+    rag_dir: Path = SERVICE_DIR / "data" / "rag"
 
 
 def load_settings(env: Mapping[str, str] | None = None) -> Settings:
@@ -44,13 +49,20 @@ def load_settings(env: Mapping[str, str] | None = None) -> Settings:
     def get(name: str, default: str) -> str:
         return (env.get(name) or "").strip() or default
 
-    voices_dir = Path(get("PIPER_VOICES_DIR", str(defaults.voices_dir)))
+    def path(name: str, default: Path) -> Path:
+        # Una ruta relativa se toma desde la raíz del repo, donde está el .env,
+        # igual que en «npm run ai:voz».
+        value = Path(get(name, str(default)))
+        return value if value.is_absolute() else ROOT_DIR / value
+
     return Settings(
         whisper_model=get("WHISPER_MODEL", defaults.whisper_model),
         whisper_device=get("WHISPER_DEVICE", defaults.whisper_device),
         whisper_compute_type=get("WHISPER_COMPUTE_TYPE", defaults.whisper_compute_type),
         piper_voice=get("PIPER_VOICE", defaults.piper_voice),
-        # Una ruta relativa se toma desde la raíz del repo, donde está el .env,
-        # igual que en «npm run ai:voz».
-        voices_dir=voices_dir if voices_dir.is_absolute() else ROOT_DIR / voices_dir,
+        voices_dir=path("PIPER_VOICES_DIR", defaults.voices_dir),
+        openai_api_key=get("OPENAI_API_KEY", "") or None,
+        openai_base_url=get("OPENAI_BASE_URL", defaults.openai_base_url).rstrip("/"),
+        ollama_url=get("OLLAMA_URL", defaults.ollama_url).rstrip("/"),
+        rag_dir=path("RAG_DIR", defaults.rag_dir),
     )

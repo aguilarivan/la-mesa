@@ -1,19 +1,31 @@
 import { failure } from '../../test/helpers.js';
 import { CharactersService } from '../characters/characters.service.js';
 import type { ProviderRegistry } from '../providers/provider-registry.service.js';
-import type { JsonRequest, LlmProvider } from '../providers/provider.types.js';
+import type {
+  JsonRequest,
+  LlmProvider,
+  RagMatch,
+  RagProvider,
+} from '../providers/provider.types.js';
 import { summarySchema, turnSchema } from './oral.schema.js';
 import { OralService, turnOutput } from './oral.service.js';
 
-function serviceAnswering(answer: () => Promise<unknown>) {
+function serviceAnswering(
+  answer: () => Promise<unknown>,
+  matches: () => Promise<RagMatch[]> = async () => [],
+) {
   const generateJson = vi.fn(answer);
+  const search = vi.fn(matches);
   const llmFor = vi.fn(() => ({ generateJson }) as unknown as LlmProvider);
-  const registry = { llmFor } as unknown as ProviderRegistry;
+  const ragFor = vi.fn(() => ({ search }) as unknown as RagProvider);
+  const registry = { llmFor, ragFor } as unknown as ProviderRegistry;
   const request = () =>
     (generateJson.mock.calls[0] as unknown as [JsonRequest])[0];
   return {
     service: new OralService(registry, new CharactersService()),
     llmFor,
+    ragFor,
+    search,
     request,
     payload: () => JSON.parse(request().user) as Record<string, unknown>,
   };
@@ -179,6 +191,75 @@ describe('OralService.turn', () => {
     expect((await failure(service.turn(input({ character: 99 })))).status).toBe(
       400,
     );
+  });
+
+  it('con apuntes indexados, le pasa al modelo los fragmentos encontrados', async () => {
+    const found = [
+      { text: 'Capacidad limitada.', chunk: 5, score: 0.91 },
+      { text: 'Memoria de trabajo: dura poco.', chunk: 1, score: 0.84 },
+      { text: 'Se usa en el cálculo mental.', chunk: 9, score: 0.7 },
+      { text: 'Interferencia.', chunk: 2, score: 0.4 },
+    ];
+    const { service, ragFor, search, payload } = serviceAnswering(
+      async () => ({
+        evaluation,
+        feedback: 'Bien.',
+        question: '¿Y?',
+        hint: 'Pensá.',
+      }),
+      async () => found,
+    );
+    const collection = 'a1'.repeat(12);
+
+    const turn = await service.turn(input({ collection }));
+    expect(ragFor).toHaveBeenCalledWith('nube');
+    expect(search).toHaveBeenCalledWith(
+      collection,
+      [
+        'Memoria de trabajo',
+        'Memoria de trabajo: mantiene información por poco tiempo.',
+        '¿Por qué existe la memoria de trabajo?',
+        'Para hacer cuentas.',
+      ].join('\n'),
+      6,
+    );
+    // En el orden de los apuntes, no en el de la búsqueda.
+    expect(payload().notes).toBe(
+      [
+        'Memoria de trabajo: dura poco.',
+        'Interferencia.',
+        'Capacidad limitada.',
+        'Se usa en el cálculo mental.',
+      ].join('\n\n'),
+    );
+    expect(turn.sources).toEqual([
+      { text: 'Capacidad limitada.', score: 0.91 },
+      { text: 'Memoria de trabajo: dura poco.', score: 0.84 },
+      { text: 'Se usa en el cálculo mental.', score: 0.7 },
+    ]);
+  });
+
+  it('si la búsqueda falla, usa los apuntes que eligió el navegador', async () => {
+    const { service, payload } = serviceAnswering(
+      async () => ({ evaluation, feedback: 'Bien.', question: '¿Y?' }),
+      async () => {
+        throw new Error('El servicio local no responde.');
+      },
+    );
+    const turn = await service.turn(input({ collection: 'b2'.repeat(12) }));
+    expect(payload().notes).toBe(
+      'Memoria de trabajo: mantiene información por poco tiempo.',
+    );
+    expect(turn).not.toHaveProperty('sources');
+  });
+
+  it('sin colección no busca, y descarta una colección inválida', async () => {
+    const { service, ragFor } = serviceAnswering(async () => ({
+      question: '¿Qué es?',
+    }));
+    await service.turn(input({ phase: 'apertura' }));
+    expect(input({ collection: '../otra' }).collection).toBeUndefined();
+    expect(ragFor).not.toHaveBeenCalled();
   });
 
   it('recorta el historial a los últimos ocho turnos', () => {

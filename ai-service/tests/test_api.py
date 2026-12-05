@@ -67,6 +67,8 @@ def test_health_reports_each_engine(client):
             "whisper": {"available": True, "detail": "modelo small"},
             "edge": {"available": True, "detail": "necesita internet"},
             "piper": {"available": False, "reason": "Falta la voz es_AR-daniela-high de Piper."},
+            "rag-openai": {"available": True},
+            "rag-ollama": {"available": True},
         }
     }
 

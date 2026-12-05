@@ -19,6 +19,8 @@ export function configureApp(
   app.disable('x-powered-by');
   app.use(localOnly);
   app.use('/ai', jsonBody('180kb'));
+  // Hasta 200.000 caracteres de apuntes para indexar.
+  app.use('/rag', jsonBody('1mb'));
   app.use('/tts', jsonBody('16kb'));
   app.use(
     '/stt',
