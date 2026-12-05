@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { characterField, lenient, nonBlank } from '../common/schemas.js';
+import { modes } from '../oral/oral.schema.js';
 
 export const liveSchema = z.object({
   sdp: z
@@ -7,6 +8,7 @@ export const liveSchema = z.object({
     .max(24_000)
     .regex(/^v=0\r?\n/),
   character: characterField,
+  mode: z.enum(modes).default('practicar'),
   notes: nonBlank(48_000),
   history: z
     .array(z.object({ speaker: lenient(60), text: lenient(600) }))

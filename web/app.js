@@ -818,7 +818,7 @@ function switchLive(slot) {
     choice.disabled = i===slot;
     return choice;
   }));
-  liveCall.connect({character:id,notes:liveNotes,history:liveHistory.slice(-16)});
+  liveCall.connect({character:id,mode,notes:liveNotes,history:liveHistory.slice(-16)});
 }
 $('start-live').onclick = ()=>{
   if (status?.live?.available !== true || !prepareNotes()) return;
@@ -850,7 +850,8 @@ $('start-live').onclick = ()=>{
       $('live-rivals').children[stage.active].disabled = false;
     }
   });
-  show('live','Estás rindiendo','El profe te escucha por el micrófono y responde en el momento.','EXAMEN EN VIVO');
+  const [title,,sceneStatus] = modes[mode].exam;
+  show('live',title,'El profe te escucha por el micrófono y responde en el momento.',sceneStatus.replace('EN CURSO','EN VIVO'));
   $('round-label').textContent = 'MICRÓFONO';
   switchLive(0);
   $('title').focus({preventScroll:true});
@@ -879,13 +880,14 @@ function endLive() {
   stage.active = -1;
   stage.speaking = false;
   renderCast();
-  show('results','La mesa terminó','Podés revisar lo que se habló en la llamada.','EXAMEN FINALIZADO');
+  const [title,,sceneStatus] = modes[mode].results;
+  show('results',title,'Podés revisar lo que se habló en la llamada.',sceneStatus);
   summaryVersion++;
   $('result-eyebrow').textContent = 'VOZ EN VIVO';
   $('result-title').textContent = 'Terminó la charla';
   $('result-grade').hidden = true;
   $('round-label').textContent = 'REGISTRO DE LA CHARLA';
-  $('scene-caption').textContent = 'La mesa cerró el examen.';
+  $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
   $('result-summary').textContent = liveHistory.length ? 'La transcripción se genera durante la llamada.' : 'La sesión terminó sin una transcripción.';
   setReview(liveHistory.map(({speaker,text})=>({label:speaker,text})));
   liveHistory = [];

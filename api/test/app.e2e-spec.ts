@@ -622,6 +622,32 @@ describe('POST /ai/live', () => {
     const session = JSON.parse(form.get('session') as string);
     expect(session.audio.output.voice).toBe('shimmer');
     expect(session.instructions).toContain('Sos Lola');
+    expect(session.instructions).toContain('Modo practicar');
+  });
+
+  it('conduce la llamada según el modo y el personaje', async () => {
+    await start(
+      { OPENAI_API_KEY: 'sk-test' },
+      () => new Response('v=0\r\nrespuesta\r\n'),
+    );
+    const instructions = async (changes: Record<string, unknown>) => {
+      await api()
+        .post('/ai/live')
+        .send({ ...offer, ...changes });
+      const form = http.calls.at(-1)!.init.body as FormData;
+      return JSON.parse(form.get('session') as string).instructions as string;
+    };
+    const molina = await instructions({ mode: 'aprender', character: 1 });
+    expect(molina).toContain('das una clase breve');
+    expect(molina).toContain('paso a paso');
+    expect(await instructions({ mode: 'aprender' })).toContain(
+      'el estudiante aprende explicándote',
+    );
+    expect(await instructions({ mode: 'rendir' })).toContain('no des pistas');
+    const invalid = await api()
+      .post('/ai/live')
+      .send({ ...offer, mode: 'dormir' });
+    expect(invalid.status).toBe(400);
   });
 });
 
