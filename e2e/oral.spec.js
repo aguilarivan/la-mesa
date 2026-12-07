@@ -53,7 +53,7 @@ test('recuerda los apuntes y la mesa siguiente empieza por lo que costó', async
   // «Borrar» se lleva los apuntes y el progreso.
   await page.getByRole('button', { name: 'Terminar' }).click();
   await page.getByRole('button', { name: 'Preparar otra mesa' }).click();
-  await page.getByRole('button', { name: 'Borrar' }).click();
+  await page.getByRole('button', { name: 'Borrar del navegador' }).click();
   await expect(page.locator('#material')).toHaveValue('');
   await expect(page.locator('#saved')).toBeHidden();
   await page.reload();

@@ -29,7 +29,7 @@ export class OpenAiRagProvider implements RagProvider {
   }
 
   search(collection: string, query: string, k: number) {
-    return this.service.ragSearch(collection, query, k);
+    return this.service.ragSearch(this.id, collection, query, k);
   }
 }
 
@@ -58,6 +58,6 @@ export class OllamaRagProvider implements RagProvider {
   }
 
   search(collection: string, query: string, k: number) {
-    return this.service.ragSearch(collection, query, k);
+    return this.service.ragSearch(this.id, collection, query, k);
   }
 }

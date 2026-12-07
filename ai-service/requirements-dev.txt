@@ -1,6 +1,7 @@
 # Los tests usan motores y embeddings falsos: no necesitan Whisper, Edge, Piper, OpenAI ni Ollama.
 fastapi>=0.115,<1
 uvicorn>=0.30
+python-dotenv>=1,<2
 # FastAPI 0.165 falla con opentelemetry-api 1.46 (TypeError en get_logger): sacar cuando lo arreglen.
 opentelemetry-api>=1.44,<1.46
 pytest>=8

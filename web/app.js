@@ -37,8 +37,9 @@ let status = null, profileId = localStorage.getItem('la-mesa:perfil') || '';
 let aiFailed = false, sttFailed = false, ttsFailed = false, busy = false, speechId = 0;
 // Lo que dice ahora el personaje, para leerlo y repetirlo.
 let speech = null, summaryVersion = 0;
-// Búsqueda en los apuntes (RAG): el índice pedido para el perfil y el texto, y la colección del oral en curso.
-let notesIndex = null, collection = null, ragFailed = false;
+// Colección de apuntes del oral en curso.
+let collection = null, ragFailed = false, examLaunchVersion = 0;
+let recordingRequest = 0;
 const modes = {
   aprender:{
     detail:'Te presentan un fragmento de tus apuntes y te preguntan sobre él. Los que no enseñan te piden que se lo expliques.',
@@ -127,6 +128,9 @@ function renderProfiles() {
 }
 function describeProfile() {
   const profile = currentProfile();
+  const externalSearch = serverPiece('rag')?.sendsTo;
+  $('cloud-index-option').hidden = !externalSearch || !serverPiece('llm');
+  if (externalSearch) $('cloud-index-destination').textContent = externalSearch;
   if (!profile) {
     $('profile-detail').replaceChildren();
     $('profile-privacy').textContent = 'Sin conexión con la API: se usan el dictado y la voz del navegador.';
@@ -148,35 +152,27 @@ function describeProfile() {
   const search = profile.rag;
   $('profile-privacy').textContent = [
     destinations.length ? 'Salen datos hacia: '+destinations.join(', ')+'.' : 'Todo queda en tu computadora.',
+    profile.llm?.sendsTo === 'OpenAI' && profile.llm.available ? 'Para hacerte preguntas, OpenAI recibe fragmentos de los apuntes y tus respuestas.' : '',
     missing ? missing.reason+' Mientras tanto lo resuelve el navegador.' :
       search && !search.available ? search.reason+' Mientras tanto, la mesa elige los fragmentos de tus apuntes por palabras clave.' : ''
   ].filter(Boolean).join(' ');
 }
-/** Indexa los apuntes para buscar en ellos durante el oral. Devuelve la colección, o null si no se puede. */
-function indexNotes() {
-  if (!usesAi() || !serverPiece('rag')) return Promise.resolve(null);
-  const text = $('material').value.slice(0,200000);
-  const key = profileId+'\n'+text;
-  if (notesIndex?.key === key) return notesIndex.promise;
-  const promise = fetch('/rag/index',{
+async function indexNotes(profile,allowExternal) {
+  const response = await fetch('/rag/index',{
     method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({profile:profileId,text})
-  }).then(async response=>{
-    if (!response.ok) throw Error('Búsqueda no disponible');
-    return (await response.json()).collection || null;
-  }).catch(()=>null);
-  notesIndex = {key,promise};
-  // Si falló, el próximo intento vuelve a probar.
-  promise.then(value=>{ if (!value && notesIndex?.promise === promise) notesIndex = null; });
-  return promise;
+    body:JSON.stringify({profile,text:$('material').value.slice(0,200000),allowExternal})
+  });
+  if (!response.ok) throw Error('Búsqueda no disponible');
+  return (await response.json()).collection || null;
 }
 $('profile').onchange = ()=>{
+  examLaunchVersion++;
   profileId = $('profile').value;
+  $('allow-cloud-index').checked = false;
   localStorage.setItem('la-mesa:perfil',profileId);
   aiFailed = sttFailed = ttsFailed = false;
   describeProfile();
   updateMode();
-  if (setupStep === 'venue') indexNotes();
 };
 function updateMode() {
   const live = status?.live?.available === true;
@@ -195,12 +191,14 @@ function resetMicButton() {
   $('mic').title = server ? 'Grabá tu respuesta: se transcribe con '+serverPiece('stt').label+'.' : 'El navegador puede enviar el audio a su proveedor de dictado.';
   $('mic').setAttribute('aria-pressed','false');
 }
+$('allow-cloud-index').onchange = ()=>{ examLaunchVersion++; };
 function renderMode() {
   document.querySelectorAll('input[name=mode]').forEach(input=>{ input.checked = input.value === mode; });
   $('mode-detail').textContent = modes[mode].detail;
 }
 document.querySelectorAll('input[name=mode]').forEach(input=>{
   input.onchange = ()=>{
+    examLaunchVersion++;
     mode = input.value;
     localStorage.setItem('la-mesa:modo',mode);
     renderMode();
@@ -315,6 +313,7 @@ function titleText(title,subtitle) {
   $('intro').textContent = subtitle;
 }
 function setStep(name,{focus=true}={}) {
+  if (name !== setupStep) examLaunchVersion++;
   if (name !== 'rivals' && !savedSetup) {
     stopPreview();
     $('voice-preview').textContent = 'Escuchar voz';
@@ -398,6 +397,7 @@ function renderVenues() {
   $('scene').dataset.venue = chosen.id;
 }
 function show(name,title,subtitle,status) {
+  examLaunchVersion++;
   for (const id of ['demo','exam','live','failure','results']) {
     $(id).hidden = id !== name;
     $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && (name === 'live' || name === 'demo')) || (id === 'results' && name === 'failure'));
@@ -704,7 +704,9 @@ function showFeedback(item,answer) {
   if (next) next.opening ||= requestTurn(next,'apertura');
 }
 function stopMic() {
+  recordingRequest++;
   recorder.cancel();
+  $('mic').disabled = busy;
   const session = mic;
   mic = undefined;
   session?.abort();
@@ -960,8 +962,6 @@ $('back-rivals').onclick = ()=>setStep('rivals');
 $('to-venue').onclick = ()=>{
   if (!stage.seats.length) return;
   setStep('venue');
-  // Los apuntes se indexan mientras elegís el escenario y el modo.
-  modeReady.then(indexNotes);
 };
 $('voice-help').onclick = ()=>$('voice-dialog').showModal();
 function relatedNotes(source,answer = '') {
@@ -1115,6 +1115,7 @@ $('hint-button').onclick = ()=>{
 };
 $('next').onclick = ()=>advance();
 function setMaterial(value,label) {
+  $('allow-cloud-index').checked = false;
   $('material').value = value.slice(0,200000);
   $('file-label').textContent = label;
   $('setup-status').textContent = 'Material listo.';
@@ -1126,6 +1127,7 @@ $('sample').onclick = ()=>{
   setMaterial(example,'Ejemplo · Ciclo del agua');
 };
 $('material').oninput = ()=>{
+  $('allow-cloud-index').checked = false;
   uploadVersion++;
   loadingMaterial = false;
   $('to-rivals').disabled = false;
@@ -1174,13 +1176,29 @@ function renderSaved() {
   $('saved').hidden = !localStorage.getItem(notesKey) && !localStorage.getItem(progressKey);
 }
 $('forget').onclick = ()=>{
+  $('allow-cloud-index').checked = false;
   localStorage.removeItem(notesKey);
   localStorage.removeItem(progressKey);
   progress = {};
   $('material').value = '';
   $('file-label').textContent = 'Seleccionar archivo';
-  $('setup-status').textContent = 'Se borraron los apuntes y el progreso guardados.';
+  $('setup-status').textContent = 'Se borraron los apuntes y el progreso de este navegador.';
   renderSaved();
+};
+$('clear-index').onclick = async()=>{
+  const button = $('clear-index');
+  button.disabled = true;
+  $('setup-status').textContent = 'Borrando los índices locales…';
+  try {
+    const response = await fetch('/rag/index',{method:'DELETE'});
+    if (!response.ok) throw Error();
+    collection = null;
+    $('setup-status').textContent = 'Se borraron todos los índices de apuntes del servicio local.';
+  } catch {
+    $('setup-status').textContent = 'No se pudieron borrar los índices. Verificá que el servicio local esté activo y volvé a intentar.';
+  } finally {
+    button.disabled = false;
+  }
 };
 function restoreNotes() {
   const saved = readSaved(notesKey);
@@ -1317,27 +1335,33 @@ function buildQuestions(pool) {
   });
 }
 async function startExam(pool,trigger) {
+  trigger.disabled = true;
+  const launch = ++examLaunchVersion;
+  await modeReady;
+  if (launch !== examLaunchVersion) {
+    trigger.disabled = false;
+    return;
+  }
+  const allowExternal = $('allow-cloud-index').checked;
+  const rag = serverPiece('rag');
+  const useIndex = rag && serverPiece('llm') && (!rag.sendsTo || allowExternal) && !$('clear-index').disabled;
+  let indexed = null;
+  if (useIndex) {
+    $('venue-status').textContent = 'Preparando la búsqueda en tus apuntes…';
+    indexed = await indexNotes(profileId,allowExternal).catch(()=>null);
+    $('venue-status').textContent = '';
+  }
+  trigger.disabled = false;
+  if (launch !== examLaunchVersion) return;
   resetOutcome();
   stopClip();
   questions = buildQuestions(pool);
   turn = 0;
   answers = [];
-  aiFailed = ragFailed = false;
-  collection = null;
-  trigger.disabled = true;
-  const place = ()=>$('layout').dataset.stage+'|'+setupStep;
-  const from = place();
-  await modeReady;
+  aiFailed = false;
+  ragFailed = Boolean(useIndex && !indexed);
+  collection = indexed;
   updateMode();
-  if (usesAi() && serverPiece('rag')) {
-    $('venue-status').textContent = 'Preparando la búsqueda en tus apuntes…';
-    collection = await indexNotes();
-    ragFailed = !collection;
-    $('venue-status').textContent = '';
-  }
-  trigger.disabled = false;
-  // Si mientras tanto fuiste a otro paso, el oral no arranca.
-  if (place() !== from) return;
   show('exam',...modes[mode].exam);
   for (const id of ['assessment','reaction','explanation']) $(id).hidden = true;
   $('question').textContent = '';
@@ -1368,23 +1392,26 @@ $('sound').onclick = ()=>{
   if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('results').hidden) && !busy) speak();
 };
 async function startRecording() {
+  const request = ++recordingRequest;
   stopSpeech();
   $('mic').disabled = true;
   try {
-    await recorder.start();
+    if (!(await recorder.start()) || request !== recordingRequest) return;
     $('mic').textContent = 'Terminar de hablar';
     $('mic').setAttribute('aria-pressed','true');
     $('exam-status').textContent = 'Te escucho. Cuando termines, hacé una pausa o tocá «Terminar de hablar».';
   } catch (error) {
+    if (request !== recordingRequest) return;
     resetMicButton();
     $('exam-status').textContent = error.name === 'NotAllowedError' ?
       'El navegador no dio permiso para usar el micrófono. Podés escribir tu respuesta.' :
       'No pude abrir el micrófono. Podés escribir tu respuesta.';
   } finally {
-    $('mic').disabled = busy;
+    if (request === recordingRequest) $('mic').disabled = busy;
   }
 }
 async function transcribe(audio) {
+  if ($('exam').hidden || $('exam').dataset.step !== 'answer' || busy) return;
   resetMicButton();
   const asked = turn, prefix = $('answer').value.trim();
   setBusy(true,'Transcribiendo tu respuesta…');

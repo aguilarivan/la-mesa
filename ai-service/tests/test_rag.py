@@ -114,7 +114,7 @@ def test_the_collection_depends_on_the_notes_and_the_model():
 def test_search_returns_the_closest_fragments_first(engine, embeddings):
     collection = engine.index("ollama", "bge-m3", NOTES)["collection"]
     query = "¿Qué dificulta la recuperación en la memoria de trabajo? Interferencia"
-    results = engine.search(collection, query, 2)
+    results = engine.search("ollama", collection, query, 2)
     assert [result["chunk"] for result in results] == [2, 0]
     assert results[0]["text"].startswith("Interferencia")
     assert results[0]["score"] > results[1]["score"]
@@ -124,7 +124,7 @@ def test_search_returns_the_closest_fragments_first(engine, embeddings):
 def test_a_saved_collection_survives_a_restart(engine, settings, embeddings):
     collection = engine.index("ollama", "bge-m3", NOTES)["collection"]
     restarted = RagEngine(lambda: settings, lambda provider, model, current: embeddings)
-    assert restarted.search(collection, "experiencias episódica", 1)[0]["chunk"] == 1
+    assert restarted.search("ollama", collection, "experiencias episódica", 1)[0]["chunk"] == 1
     assert restarted.index("ollama", "bge-m3", NOTES)["cached"] is True
 
 
@@ -145,7 +145,7 @@ def test_keeps_only_the_latest_collections(engine, settings, monkeypatch):
 
 def test_search_explains_unknown_collections(engine):
     with pytest.raises(EngineError) as error:
-        engine.search("0" * 24, "memoria", 3)
+        engine.search("ollama", "0" * 24, "memoria", 3)
     assert error.value.status == 404
 
 
@@ -175,8 +175,8 @@ def test_builds_langchain_embeddings_for_each_provider():
 
 def test_reuses_the_embeddings_client(engine, embeddings):
     collection = engine.index("ollama", "bge-m3", NOTES)["collection"]
-    engine.search(collection, "trabajo", 1)
-    engine.search(collection, "capacidad", 1)
+    engine.search("ollama", collection, "trabajo", 1)
+    engine.search("ollama", collection, "capacidad", 1)
     assert engine.built == [("ollama", "bge-m3")]
 
 
@@ -221,7 +221,7 @@ def test_api_indexes_and_searches(client):
     response = client.post("/rag/index", json={"provider": "ollama", "model": "bge-m3", "text": NOTES})
     assert response.status_code == 200
     collection = response.json()["collection"]
-    response = client.post("/rag/search", json={"collection": collection, "query": "capacidad de trabajo", "k": 1})
+    response = client.post("/rag/search/ollama", json={"collection": collection, "query": "capacidad de trabajo", "k": 1})
     assert response.status_code == 200
     assert response.json()["results"][0]["chunk"] == 0
 
@@ -233,15 +233,38 @@ def test_api_indexes_and_searches(client):
         ("/rag/index", {"provider": "ollama", "model": "bge m3", "text": "Hola."}),
         ("/rag/index", {"provider": "ollama", "model": "../bge", "text": "Hola."}),
         ("/rag/index", {"provider": "ollama", "model": "bge-m3", "text": ""}),
-        ("/rag/search", {"collection": "../../etc/passwd", "query": "hola"}),
-        ("/rag/search", {"collection": "0" * 24, "query": "hola", "k": 50}),
+        ("/rag/search/ollama", {"collection": "../../etc/passwd", "query": "hola"}),
+        ("/rag/search/ollama", {"collection": "0" * 24, "query": "hola", "k": 50}),
     ],
 )
 def test_api_validates_rag_requests(client, path, body):
     assert client.post(path, json=body).status_code == 422
 
 
+def test_search_rejects_a_collection_from_another_provider(client, embeddings):
+    indexed = client.post("/rag/index", json={"provider": "openai", "model": "embed", "text": "Memoria de trabajo."})
+    assert indexed.status_code == 200
+    before = len(embeddings.queries)
+    response = client.post("/rag/search/ollama", json={"collection": indexed.json()["collection"], "query": "hola"})
+    assert response.status_code == 404
+    assert len(embeddings.queries) == before
+
+
+def test_clear_removes_disk_and_memory_and_preserves_unrelated_files(client, settings):
+    indexed = client.post("/rag/index", json={"provider": "ollama", "model": "embed", "text": "Memoria de trabajo."})
+    assert indexed.status_code == 200
+    collection = indexed.json()["collection"]
+    unrelated = settings.rag_dir / "otro.json"
+    unrelated.write_text("{}", encoding="utf-8")
+
+    assert client.delete("/rag/index").status_code == 204
+    assert client.delete("/rag/index").status_code == 204
+    assert list(settings.rag_dir.iterdir()) == [unrelated]
+    response = client.post("/rag/search/ollama", json={"collection": collection, "query": "hola"})
+    assert response.status_code == 404
+
+
 def test_api_reports_unknown_collections(client):
-    response = client.post("/rag/search", json={"collection": "a" * 24, "query": "hola"})
+    response = client.post("/rag/search/ollama", json={"collection": "a" * 24, "query": "hola"})
     assert response.status_code == 404
     assert response.json() == {"detail": "No encontré esos apuntes. Volvé a cargarlos para buscar en ellos."}

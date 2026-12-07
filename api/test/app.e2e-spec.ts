@@ -98,10 +98,10 @@ describe('seguridad y archivos', () => {
 });
 
 describe('GET /ai/status', () => {
-  it('sin configuración propone OpenAI y explica qué falta', async () => {
+  it('sin configuración propone Demo y explica cómo activar la voz en vivo', async () => {
     await start();
     const { body } = await api().get('/ai/status').expect(200);
-    expect(body.defaultProfile).toBe('nube');
+    expect(body.defaultProfile).toBe('demo');
     expect(body.live).toEqual({
       available: false,
       reason: expect.stringContaining('OPENAI_API_KEY'),
@@ -287,7 +287,7 @@ describe('POST /ai/turn', () => {
 
   it('con apuntes indexados busca los fragmentos y los devuelve como fuentes', async () => {
     await start({ OPENAI_API_KEY: 'sk-test' }, (url) =>
-      url.endsWith('/rag/search')
+      url.endsWith('/rag/search/openai')
         ? json({
             results: [
               { text: 'Su capacidad es limitada.', chunk: 3, score: 0.82 },
@@ -308,7 +308,7 @@ describe('POST /ai/turn', () => {
       { text: 'Memoria de trabajo: dura poco.', score: 0.8 },
     ]);
     const [search, chat] = http.calls;
-    expect(search.url).toBe('http://127.0.0.1:8001/rag/search');
+    expect(search.url).toBe('http://127.0.0.1:8001/rag/search/openai');
     expect(JSON.parse(search.init.body as string)).toMatchObject({
       collection,
       k: 6,
@@ -356,7 +356,7 @@ describe('POST /rag/index', () => {
     );
     const response = await api()
       .post('/rag/index')
-      .send({ profile: 'nube', text: notes });
+      .send({ profile: 'nube', text: notes, allowExternal: true });
     expect(response.status).toBe(200);
     expect(response.headers['cache-control']).toBe('no-store');
     expect(response.body).toEqual({
@@ -369,6 +369,23 @@ describe('POST /rag/index', () => {
       provider: 'openai',
       model: 'text-embedding-3-small',
       text: notes,
+    });
+  });
+
+  it('pide permiso antes de indexar con OpenAI', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' });
+    await api().post('/rag/index').send({ profile: 'nube', text: notes }).expect(400);
+    expect(http.calls).toHaveLength(0);
+  });
+
+  it('borra los índices en el servicio local desde el mismo origen', async () => {
+    await start({}, () => new Response(null, { status: 204 }));
+    await api().delete('/rag/index').set('Origin', 'http://evil.example').expect(403);
+    expect(http.calls).toHaveLength(0);
+    await api().delete('/rag/index').expect(204);
+    expect(http.calls[0]).toMatchObject({
+      url: 'http://127.0.0.1:8001/rag/index',
+      init: { method: 'DELETE' },
     });
   });
 
@@ -389,7 +406,7 @@ describe('POST /rag/index', () => {
     );
     const response = await api()
       .post('/rag/index')
-      .send({ profile: 'nube', text: 'Memoria episódica. '.repeat(10_000) });
+      .send({ profile: 'nube', text: 'Memoria episódica. '.repeat(10_000), allowExternal: true });
     expect(response.status).toBe(200);
   });
 
@@ -413,7 +430,7 @@ describe('POST /rag/index', () => {
     await start({ OPENAI_API_KEY: 'sk-test' });
     const response = await api()
       .post('/rag/index')
-      .send({ profile: 'nube', text: notes });
+      .send({ profile: 'nube', text: notes, allowExternal: true });
     expect(response.status).toBe(503);
     expect(response.body).toEqual({
       error:

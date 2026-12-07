@@ -44,6 +44,7 @@ function watchSilence(stream,onSilence) {
 export class Recorder {
   constructor(onFinish) {
     this.onFinish = onFinish;
+    this.request = 0;
   }
 
   static supported() {
@@ -55,26 +56,40 @@ export class Recorder {
   }
 
   async start(maxSeconds = 120) {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
-    });
-    const mimeType = recordingTypes.find(type=>MediaRecorder.isTypeSupported(type));
-    const media = new MediaRecorder(stream,mimeType ? {mimeType} : {});
-    const chunks = [];
-    const stopWatching = watchSilence(stream,()=>{ if (this.media === media) this.stop(); });
-    media.ondataavailable = event=>{ if (event.data.size) chunks.push(event.data); };
-    media.onstop = ()=>{
-      clearTimeout(this.timer);
-      stopWatching();
-      stream.getTracks().forEach(track=>track.stop());
-      if (this.media !== media) return;
-      this.media = null;
-      this.onFinish(new Blob(chunks,{type:media.mimeType || mimeType || 'audio/webm'}));
-    };
-    this.media = media;
-    media.start();
-    // Corta solo las respuestas muy largas, para no superar el límite de la API.
-    this.timer = setTimeout(()=>this.stop(),maxSeconds*1000);
+    const request = ++this.request;
+    let stream, stopWatching;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
+      });
+      if (request !== this.request) {
+        stream.getTracks().forEach(track=>track.stop());
+        return false;
+      }
+      const mimeType = recordingTypes.find(type=>MediaRecorder.isTypeSupported(type));
+      const media = new MediaRecorder(stream,mimeType ? {mimeType} : {});
+      const chunks = [];
+      stopWatching = watchSilence(stream,()=>{ if (this.media === media) this.stop(); });
+      media.ondataavailable = event=>{ if (event.data.size) chunks.push(event.data); };
+      media.onstop = ()=>{
+        clearTimeout(timer);
+        stopWatching();
+        stream.getTracks().forEach(track=>track.stop());
+        if (this.media !== media) return;
+        this.media = null;
+        this.onFinish(new Blob(chunks,{type:media.mimeType || mimeType || 'audio/webm'}));
+      };
+      media.start();
+      this.media = media;
+      // Corta solo las respuestas muy largas, para no superar el límite de la API.
+      const timer = setTimeout(()=>{ if (this.media === media) this.stop(); },maxSeconds*1000);
+      return true;
+    } catch (error) {
+      stopWatching?.();
+      stream?.getTracks().forEach(track=>track.stop());
+      if (request !== this.request) return false;
+      throw error;
+    }
   }
 
   stop() {
@@ -83,6 +98,7 @@ export class Recorder {
 
   /** Corta la grabación y descarta el audio. */
   cancel() {
+    this.request++;
     const media = this.media;
     this.media = null;
     if (media?.state === 'recording') media.stop();

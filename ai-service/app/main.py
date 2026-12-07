@@ -5,7 +5,8 @@ Lo llama la API de NestJS, nunca el navegador:
 - POST /stt: audio del micrófono → texto, con Whisper local.
 - POST /tts: texto → audio, con Edge TTS (MP3) o Piper (WAV).
 - POST /rag/index: apuntes → colección de fragmentos con embeddings (LangChain).
-- POST /rag/search: los fragmentos de una colección más parecidos a un texto.
+- DELETE /rag/index: borra los índices locales de los apuntes.
+- POST /rag/search/{provider}: los fragmentos de una colección más parecidos a un texto.
 - GET /health: qué motores están listos y qué falta instalar.
 """
 
@@ -120,9 +121,14 @@ def create_app(
     async def rag_index(body: IndexRequest) -> dict:
         return await run_in_threadpool(rag.index, body.provider, body.model, body.text)
 
-    @app.post("/rag/search")
-    async def rag_search(body: SearchRequest) -> dict:
-        results = await run_in_threadpool(rag.search, body.collection, body.query, body.k)
+    @app.delete("/rag/index", status_code=204)
+    async def rag_clear() -> Response:
+        await run_in_threadpool(rag.clear)
+        return Response(status_code=204)
+
+    @app.post("/rag/search/{provider}")
+    async def rag_search(provider: Literal["openai", "ollama"], body: SearchRequest) -> dict:
+        results = await run_in_threadpool(rag.search, provider, body.collection, body.query, body.k)
         return {"results": results}
 
     return app

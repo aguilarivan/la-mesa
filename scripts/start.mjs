@@ -1,19 +1,18 @@
 // Inicia La Mesa en un paso (npm start): la API y, si está instalado, el
 // servicio local de voz y búsqueda en los apuntes (ai-service/).
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { connect } from 'node:net';
 import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 
 const root = resolve(import.meta.dirname, '..');
 const windows = process.platform === 'win32';
 const python = join(root, 'ai-service', '.venv', windows ? 'Scripts/python.exe' : 'bin/python');
 
-try {
-  process.loadEnvFile(join(root, '.env'));
-} catch {
-  // Sin .env se usan los valores por defecto.
-}
+// Los servicios leen el .env por su cuenta para poder aplicar cambios en caliente.
+const envFile = join(root, '.env');
+const settings = { ...(existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {}), ...process.env };
 
 /** ¿Ya hay algo escuchando en ese puerto? */
 function listening(host, port) {
@@ -38,7 +37,7 @@ async function serviceToStart() {
   }
   let url;
   try {
-    url = new URL(process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001');
+    url = new URL(settings.AI_SERVICE_URL || 'http://127.0.0.1:8001');
   } catch {
     console.warn('AI_SERVICE_URL no es una URL válida: el servicio local no se inicia.');
     return false;

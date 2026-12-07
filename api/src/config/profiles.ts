@@ -81,14 +81,14 @@ export function availableProfiles(settings: Settings): Profile[] {
   ];
 }
 
-/** El perfil que indica PROFILE o, si no hay uno válido, el de OpenAI. */
+/** El perfil que indica PROFILE o, si no hay uno válido, el de la demo. */
 export function defaultProfileId(
   settings: Settings,
   profiles: Profile[],
 ): string {
   return profiles.some((profile) => profile.id === settings.profile)
     ? settings.profile!
-    : 'nube';
+    : 'demo';
 }
 
 /** Valores mal escritos en el `.env`, para avisar al arrancar. */

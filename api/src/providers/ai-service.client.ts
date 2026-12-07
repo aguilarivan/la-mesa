@@ -117,11 +117,12 @@ export class AiServiceClient {
   }
 
   async ragSearch(
+    provider: RagIndexRequest['provider'],
     collection: string,
     query: string,
     k: number,
   ): Promise<RagMatch[]> {
-    const response = await this.call('/rag/search', {
+    const response = await this.call(`/rag/search/${provider}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ collection, query, k }),
@@ -142,6 +143,10 @@ export class AiServiceClient {
           ]
         : [],
     );
+  }
+
+  async clearRag(): Promise<void> {
+    await this.call('/rag/index', { method: 'DELETE', timeoutMs: 30_000 });
   }
 
   /** Se pide como mucho cada 3 segundos; los pedidos simultáneos comparten la consulta. */

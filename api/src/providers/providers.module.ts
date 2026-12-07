@@ -34,6 +34,6 @@ import { StatusController } from './status.controller.js';
     OllamaRagProvider,
     ProviderRegistry,
   ],
-  exports: [ProviderRegistry, OpenAiClient],
+  exports: [ProviderRegistry, OpenAiClient, AiServiceClient],
 })
 export class ProvidersModule {}

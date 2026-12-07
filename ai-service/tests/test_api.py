@@ -141,7 +141,7 @@ def test_tts_validates_parameters(client, body):
 
 def test_settings_read_env_and_dotenv(tmp_path: Path):
     dotenv = tmp_path / ".env"
-    dotenv.write_text("# comentario\nWHISPER_MODEL=medium\nexport PIPER_VOICE='es_MX-claude-high'\n")
+    dotenv.write_text("# comentario\nWHISPER_MODEL=medium\nexport PIPER_VOICE='es_MX-claude-high' # comentario\n")
     assert read_dotenv(dotenv) == {"WHISPER_MODEL": "medium", "PIPER_VOICE": "es_MX-claude-high"}
     settings = load_settings({"WHISPER_MODEL": "base", "PIPER_VOICES_DIR": str(tmp_path)})
     assert settings.whisper_model == "base"

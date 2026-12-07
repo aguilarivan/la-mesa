@@ -101,3 +101,32 @@ test('mientras leés la corrección, la mesa prepara la pregunta siguiente', asy
   await page.getByRole('button', { name: 'Terminar' }).click();
   await expect.poll(() => spoken.at(-1)).toBe('Repasá la capacidad de la memoria de trabajo. Explicala en voz alta.');
 });
+
+test('terminar mientras Chrome pide permiso descarta el micrófono', async ({ page }) => {
+  await fakeServerVoice(page);
+  const uploads = [];
+  await answerRequest(page, '/stt', (route) => {
+    uploads.push(route.request().method());
+    return route.fulfill({ json: { text: 'Grabación inesperada' } });
+  });
+  await page.addInitScript(() => {
+    const media = navigator.mediaDevices;
+    const getUserMedia = media.getUserMedia.bind(media);
+    media.getUserMedia = async (constraints) => {
+      await new Promise((resolve) => { window.allowMicrophone = resolve; });
+      window.delayedStream = await getUserMedia(constraints);
+      return window.delayedStream;
+    };
+  });
+  await prepare(page);
+  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await question(page);
+  await page.getByRole('button', { name: 'Hablar' }).click();
+  await expect.poll(() => page.evaluate(() => typeof window.allowMicrophone)).toBe('function');
+  await page.getByRole('button', { name: 'Terminar' }).click();
+
+  await page.evaluate(() => window.allowMicrophone());
+  await expect.poll(() => page.evaluate(() => window.delayedStream?.getAudioTracks()[0].readyState)).toBe('ended');
+  await expect(page.locator('#results')).toBeVisible();
+  expect(uploads).toEqual([]);
+});

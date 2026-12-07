@@ -4,19 +4,18 @@
 //   npm run ai            inicia el servicio en 127.0.0.1:8001
 //   npm run test:ai       corre los tests del servicio
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { parseEnv } from 'node:util';
 
 const root = resolve(import.meta.dirname, '..');
 const service = join(root, 'ai-service');
 const windows = process.platform === 'win32';
 const python = join(service, '.venv', windows ? 'Scripts/python.exe' : 'bin/python');
 
-try {
-  process.loadEnvFile(join(root, '.env'));
-} catch {
-  // Sin .env se usan los valores por defecto.
-}
+// Los servicios leen el .env por su cuenta para poder aplicar cambios en caliente.
+const envFile = join(root, '.env');
+const settings = { ...(existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {}), ...process.env };
 
 function fail(message) {
   console.error(message);
@@ -53,7 +52,7 @@ const downloadWhisper = [
 
 function port() {
   try {
-    return new URL(process.env.AI_SERVICE_URL || 'http://127.0.0.1:8001').port || '8001';
+    return new URL(settings.AI_SERVICE_URL || 'http://127.0.0.1:8001').port || '8001';
   } catch {
     fail('AI_SERVICE_URL no es una URL válida.');
   }
@@ -65,7 +64,7 @@ const commands = {
     run(python, ['-m', 'pip', 'install', '--upgrade', 'pip']);
     run(python, ['-m', 'pip', 'install', '-r', 'requirements.txt', '-r', 'requirements-dev.txt']);
     // Descarga Whisper ahora para que la primera respuesta no espere la descarga.
-    const model = process.env.WHISPER_MODEL || 'small';
+    const model = settings.WHISPER_MODEL || 'small';
     console.log(`\nDescargando el modelo «${model}» de Whisper…`);
     const download = spawnSync(python, ['-c', downloadWhisper, model], { cwd: service, stdio: 'inherit' });
     if (download.status !== 0) {
@@ -75,9 +74,9 @@ const commands = {
   },
   voz() {
     requireVenv();
-    const voice = process.argv[3] || process.env.PIPER_VOICE || 'es_AR-daniela-high';
+    const voice = process.argv[3] || settings.PIPER_VOICE || 'es_AR-daniela-high';
     // Igual que el servicio: una ruta relativa se toma desde la raíz del repo.
-    const voices = resolve(root, process.env.PIPER_VOICES_DIR || 'ai-service/voices');
+    const voices = resolve(root, settings.PIPER_VOICES_DIR || 'ai-service/voices');
     run(python, ['-m', 'piper_tts.download_voices', voice, '--data-dir', voices]);
   },
   test() {

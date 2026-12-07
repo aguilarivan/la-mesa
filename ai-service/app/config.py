@@ -7,24 +7,15 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 SERVICE_DIR = Path(__file__).resolve().parents[1]
 ROOT_DIR = SERVICE_DIR.parent
 
 
 def read_dotenv(path: Path) -> dict[str, str]:
-    """Lee KEY=VALUE de un .env. Alcanza para este proyecto y evita otra dependencia."""
-    values: dict[str, str] = {}
-    try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        return values
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, value = line.removeprefix("export ").split("=", 1)
-        values[key.strip()] = value.strip().strip("\"'")
-    return values
+    """Conserva los valores entre comillas y omite los comentarios del .env."""
+    return {key: value for key, value in dotenv_values(path, interpolate=False).items() if value is not None}
 
 
 @dataclass(frozen=True)

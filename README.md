@@ -12,11 +12,10 @@ Necesitás Node.js 22.15 o posterior y un navegador con WebGL para ver la mesa a
 git clone https://github.com/aguilarivan/la-mesa.git
 cd la-mesa
 npm ci
-npm run configurar-voz
 npm start
 ```
 
-`npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa usa OpenAI por defecto. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
+`npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa arranca en **Demo sin IA**. Para activar **Nube (OpenAI)** y **Voz en vivo**, ejecutá `npm run configurar-voz`. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
 
 Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario y un modo. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil. Tocá **Practicar por texto** para empezar.
 
@@ -42,7 +41,7 @@ La nota de Rendir promedia los veredictos: correcta vale 1, incompleta ½, e inc
 
 La Mesa recuerda en este navegador tus apuntes y cómo te fue en cada tema, sin cuentas ni registro. La próxima mesa empieza por lo que te costó y te avisa, por ejemplo, «La última vez «Condensación» te salió incompleta». Después pasa por los temas que todavía no te preguntaron y deja para el final los que ya sabías. Al terminar, **Repasar lo que me costó** arma una mesa nueva solo con los temas incompletos o incorrectos.
 
-Para practicar una parte, elegila en **Temas**, junto al modo. Si tus apuntes tienen títulos como `# La memoria`, `Unidad 2: La memoria` o `Tema 3`, aparecen las unidades. Si no, aparece cada tema. Por defecto entra todo el material. **Borrar**, en el paso de los apuntes, elimina lo guardado.
+Para practicar una parte, elegila en **Temas**, junto al modo. Si tus apuntes tienen títulos como `# La memoria`, `Unidad 2: La memoria` o `Tema 3`, aparecen las unidades. Si no, aparece cada tema. Por defecto entra todo el material. **Borrar del navegador**, en el paso de los apuntes, elimina los apuntes y el progreso guardados en ese navegador.
 
 ## Perfiles de voz e IA
 
@@ -50,14 +49,16 @@ Cada perfil define quién escucha tu respuesta (STT), quién arma la siguiente p
 
 | Perfil | Escucha | Pregunta | Habla | Busca en tus apuntes | Qué necesitás |
 |---|---|---|---|---|---|
-| Nube (OpenAI), por defecto | OpenAI | OpenAI | OpenAI | Embeddings de OpenAI | Una clave de la API de OpenAI, de pago. Para la búsqueda, también el servicio local |
+| Nube (OpenAI) | OpenAI | OpenAI | OpenAI | Embeddings de OpenAI | Una clave de la API de OpenAI, de pago. Para la búsqueda, también el servicio local |
 | Local | Whisper | Ollama | Piper | Embeddings de Ollama | Python, el servicio local y Ollama |
 | Local + Edge | Whisper | Ollama | Edge TTS | Embeddings de Ollama | Lo mismo que Local, más internet para la voz |
-| Demo sin IA | Dictado del navegador | Reglas simples | Voz del navegador | Palabras clave | Nada |
+| Demo sin IA, por defecto | Dictado del navegador | Reglas simples | Voz del navegador | Palabras clave | Nada |
 
 El selector marca como «incompleto» un perfil al que le falta una pieza para escuchar, preguntar o hablar, y muestra el motivo. Mientras tanto, el navegador resuelve esa pieza, o las reglas simples si falta el modelo de lenguaje. Si falta la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave. **Cómo activar cada perfil** resume estos pasos dentro de la app.
 
 ### Local
+
+Si ya tenías instalado el servicio de una versión anterior, volvé a correr `npm run ai:instalar` para actualizar sus dependencias y reinicialo.
 
 Todo corre en tu computadora. Con los modelos descargados, funciona sin internet.
 
@@ -81,12 +82,12 @@ Igual que Local, pero la voz sale de Edge TTS, el servicio de lectura en voz alt
 
 ### Nube (OpenAI)
 
-Es el perfil que aparece elegido al abrir. Para que aparezca otro, indicalo en `PROFILE`.
+La primera vez se abre en **Demo sin IA**. Podés elegir **Nube (OpenAI)** en la mesa o cambiar el valor inicial con `PROFILE`.
 
 1. Creá una [clave de la API de OpenAI](https://platform.openai.com/api-keys). El uso de la API puede generar cargos en tu cuenta.
 2. Ejecutá `npm run configurar-voz` en una terminal local. El asistente necesita Python 3 y guarda la clave en `.env` sin mostrarla. También podés copiar `.env.example` a `.env` y editarlo.
 3. Recargá La Mesa y elegí **Nube (OpenAI)**.
-4. Opcional: para que la mesa busque en tus apuntes con embeddings de OpenAI, instalá el servicio local con `npm run ai:instalar` y reiniciá La Mesa con `npm start`, que lo inicia. La instalación también trae Whisper y Piper, aunque este perfil no los use. Sin el servicio, la mesa elige los fragmentos por palabras clave.
+4. Opcional: para que la mesa busque en tus apuntes con embeddings de OpenAI, instalá el servicio local con `npm run ai:instalar` y reiniciá La Mesa con `npm start`, que lo inicia. La instalación también trae Whisper y Piper, aunque este perfil no los use. En la mesa, marcá **Enviar todos mis apuntes a OpenAI para mejorar la búsqueda** antes de empezar. Si dejás la casilla sin marcar o falta el servicio, la mesa elige los fragmentos por palabras clave.
 
 La clave también habilita **Entrar con voz en vivo**, una charla con la API Realtime por WebRTC. En esa charla podés interrumpir al profe y cambiar de personaje.
 
@@ -105,7 +106,7 @@ RAG_PROVIDER=openai
 
 ### Búsqueda en tus apuntes (RAG)
 
-Mientras elegís el escenario y el modo, el servicio local parte tus apuntes en fragmentos de hasta 800 caracteres con LangChain, calcula un embedding de cada uno con el proveedor del perfil y los guarda en memoria. En cada turno, la API busca los seis fragmentos más parecidos al tema, la pregunta y tu respuesta, y se los pasa al modelo como contexto. La corrección de cada respuesta y la revisión final muestran otros fragmentos que consultó la mesa.
+Al iniciar un oral por texto con la búsqueda habilitada, el servicio local parte tus apuntes en fragmentos de hasta 800 caracteres con LangChain, calcula un embedding de cada uno con el proveedor del perfil y los guarda en memoria. En cada turno, la API busca los seis fragmentos más parecidos al tema, la pregunta y tu respuesta, y se los pasa al modelo como contexto. La corrección de cada respuesta y la revisión final muestran otros fragmentos que consultó la mesa.
 
 Los mismos apuntes no se procesan dos veces: el índice de los últimos diez se guarda en `ai-service/data/rag/`, o en la carpeta de `RAG_DIR`. Si el servicio local no responde, la mesa elige los fragmentos por palabras clave en el navegador.
 
@@ -130,8 +131,8 @@ El navegador solo habla con la API. La API llama al servicio local y a los prove
 - **Demo sin IA**: la app no envía datos. El dictado y algunas voces del navegador, como las de Google en Chrome, funcionan en línea y envían el audio o el texto a su proveedor.
 - **Local**: el audio, los apuntes y el diálogo no salen de tu computadora. Internet solo hace falta para descargar los modelos y la voz.
 - **Local + Edge**: además, el texto de cada pregunta va a Microsoft para generar la voz.
-- **Nube**: el audio de tus respuestas, extractos de los apuntes, el diálogo y el texto de las preguntas van a OpenAI. Con la búsqueda, también van tus apuntes completos, en fragmentos, para calcular los embeddings. La voz en vivo envía el audio del micrófono, el material de estudio y el contexto de la charla.
-- La app no guarda audio ni transcripciones. Para no procesar dos veces los mismos apuntes, el servicio local guarda el texto y los embeddings de los últimos diez en `ai-service/data/rag/`, fuera de Git. Podés borrar esa carpeta cuando quieras. El navegador recuerda el perfil y el modo que elegiste, tus últimos apuntes y cómo te fue en cada tema. Eso queda en tu computadora, y **Borrar** lo elimina. La clave vive en tu `.env`, fuera de Git.
+- **Nube**: el audio de tus respuestas, extractos de los apuntes, el diálogo y el texto de las preguntas van a OpenAI. Si autorizás la búsqueda con OpenAI antes de empezar, también van tus apuntes completos en fragmentos para calcular los embeddings. La voz en vivo envía el audio del micrófono, el material de estudio y el contexto de la charla.
+- La app no guarda audio ni transcripciones. Para no procesar dos veces los mismos apuntes, el servicio local guarda el texto y los embeddings de los últimos diez en `ai-service/data/rag/`, fuera de Git. **Borrar todos los índices locales** vacía ese caché en memoria y en disco para toda la instalación. **Borrar del navegador** elimina los apuntes y el progreso de ese navegador, que también recuerda tu perfil y modo. La clave vive en tu `.env`, fuera de Git. Si cambiás o quitás la clave de ese archivo, la API relee el valor y el cambio también se aplica a la búsqueda. Si definiste la clave como variable de entorno al arrancar, esa variable tiene prioridad.
 - El programa está pensado para uso local. Para ofrecerlo como servicio hacen falta controles adicionales de acceso, privacidad y consumo. Consultá [Seguridad](SECURITY.md).
 
 ## Desarrollo

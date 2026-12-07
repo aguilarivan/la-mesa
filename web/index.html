@@ -42,7 +42,8 @@
       <label class="paste-label" for="material">O pegá el texto</label>
       <textarea id="material" placeholder="Pegá acá tus apuntes…" rows="2" maxlength="200000"></textarea>
       <p class="status" id="setup-status" role="status"></p>
-      <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso quedan guardados solo en este navegador. <button type="button" class="text-button" id="forget">Borrar</button></p>
+      <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
+      <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
       <div class="wizard-nav material-actions">
         <button id="watch-demo" class="secondary" type="button">Ver demo</button>
         <button id="to-rivals" class="primary" type="button">Elegir rivales</button>
@@ -92,6 +93,7 @@
         <select id="profile"><option value="demo">Demo sin IA</option></select>
         <p id="profile-detail" class="profile-detail"></p>
         <p id="profile-privacy" class="voice-note"></p>
+        <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
       </div>
       <p class="voice-note" id="live-availability" hidden></p>
       <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>

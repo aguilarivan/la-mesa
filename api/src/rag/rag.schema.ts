@@ -5,6 +5,7 @@ import { nonBlank, profileField } from '../common/schemas.js';
 export const indexSchema = z.object({
   profile: profileField,
   text: nonBlank(200_000),
+  allowExternal: z.boolean().optional(),
 });
 
 export type IndexInput = z.infer<typeof indexSchema>;

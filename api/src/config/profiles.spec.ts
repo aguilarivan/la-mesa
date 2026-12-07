@@ -18,7 +18,7 @@ describe('perfiles', () => {
       'local-edge',
       'nube',
     ]);
-    expect(defaultProfileId(settings, profiles)).toBe('nube');
+    expect(defaultProfileId(settings, profiles)).toBe('demo');
   });
 
   it('busca en los apuntes con el mismo proveedor que piensa', () => {
@@ -37,9 +37,9 @@ describe('perfiles', () => {
   });
 
   it('respeta PROFILE', () => {
-    const settings = settingsWith({ PROFILE: 'demo' });
+    const settings = settingsWith({ PROFILE: 'nube' });
     expect(defaultProfileId(settings, availableProfiles(settings))).toBe(
-      'demo',
+      'nube',
     );
   });
 
@@ -59,7 +59,7 @@ describe('perfiles', () => {
       rag: 'ollama',
     });
     // Para elegirlo al abrir hace falta PROFILE=personalizado.
-    expect(defaultProfileId(settings, profiles)).toBe('nube');
+    expect(defaultProfileId(settings, profiles)).toBe('demo');
   });
 
   it('completa «personalizado» con el navegador y avisa los valores mal escritos', () => {
@@ -78,12 +78,12 @@ describe('perfiles', () => {
       expect.stringContaining('STT_PROVIDER=wisper'),
       expect.stringContaining('RAG_PROVIDER=chroma'),
       expect.stringContaining('PROFILE=nubes'),
-      expect.stringContaining('falta OPENAI_API_KEY'),
     ]);
   });
 
   it('avisa la falta de clave solo si el perfil por defecto usa OpenAI', () => {
-    expect(configWarnings(settingsWith({}))).toEqual([
+    expect(configWarnings(settingsWith({}))).toEqual([]);
+    expect(configWarnings(settingsWith({ PROFILE: 'nube' }))).toEqual([
       expect.stringContaining('npm run configurar-voz'),
     ]);
     expect(configWarnings(settingsWith({ OPENAI_API_KEY: 'sk-test' }))).toEqual(

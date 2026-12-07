@@ -1,6 +1,7 @@
 # Servicio local de La Mesa. Instalá todo con: npm run ai:instalar
 fastapi>=0.115,<1
 uvicorn>=0.30
+python-dotenv>=1,<2
 # FastAPI 0.165 falla con opentelemetry-api 1.46 (TypeError en get_logger): sacar cuando lo arreglen.
 opentelemetry-api>=1.44,<1.46
 # Voz a texto local (Whisper).

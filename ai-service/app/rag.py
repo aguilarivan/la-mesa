@@ -134,7 +134,7 @@ class RagEngine:
         self._make_embeddings = embeddings
         self._embeddings: dict[tuple[str, ...], Embeddings] = {}
         self._recent: OrderedDict[str, dict[str, Any]] = OrderedDict()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._indexing = threading.Lock()
 
     def status(self) -> dict[str, dict[str, Any]]:
@@ -170,11 +170,24 @@ class RagEngine:
             self._save(settings.rag_dir, collection, data)
         return {"collection": collection, "chunks": len(chunks), "cached": False}
 
-    def search(self, collection: str, query: str, k: int) -> list[dict[str, Any]]:
+    def clear(self) -> None:
+        with self._indexing, self._lock:
+            self._recent.clear()
+            folder = self._settings().rag_dir
+            try:
+                for path in folder.iterdir():
+                    if re.fullmatch(r"[0-9a-f]{24}\.(json|tmp)", path.name):
+                        path.unlink(missing_ok=True)
+            except FileNotFoundError:
+                return
+            except OSError as error:
+                raise EngineError("No se pudieron borrar todos los índices locales.", 500) from error
+
+    def search(self, provider: Provider, collection: str, query: str, k: int) -> list[dict[str, Any]]:
         data = self._find(collection)
-        if data is None:
+        if data is None or data["provider"] != provider:
             raise EngineError("No encontré esos apuntes. Volvé a cargarlos para buscar en ellos.", 404)
-        provider, model = data["provider"], data["model"]
+        model = data["model"]
         self._require(provider)
         settings = self._settings()
         store = self._vector_store(provider, model, settings)
@@ -215,27 +228,27 @@ class RagEngine:
             if data is not None:
                 self._recent.move_to_end(collection)
                 return data
-        path = self._settings().rag_dir / f"{collection}.json"
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-            # Así no queda entre las más viejas, que se borran primero.
-            path.touch()
-        except FileNotFoundError:
-            return None
-        except (OSError, ValueError):
-            logger.warning("No se pudo leer el índice %s", path.name)
-            return None
-        valid = (
-            isinstance(data, dict)
-            and data.get("format") == FORMAT
-            and data.get("provider") in PACKAGES
-            and isinstance(data.get("model"), str)
-            and isinstance(data.get("store"), dict)
-        )
-        if not valid:
-            return None
-        self._remember(collection, data)
-        return data
+            path = self._settings().rag_dir / f"{collection}.json"
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                # Así no queda entre las más viejas, que se borran primero.
+                path.touch()
+            except FileNotFoundError:
+                return None
+            except (OSError, ValueError):
+                logger.warning("No se pudo leer el índice %s", path.name)
+                return None
+            valid = (
+                isinstance(data, dict)
+                and data.get("format") == FORMAT
+                and data.get("provider") in PACKAGES
+                and isinstance(data.get("model"), str)
+                and isinstance(data.get("store"), dict)
+            )
+            if not valid:
+                return None
+            self._remember(collection, data)
+            return data
 
     def _remember(self, collection: str, data: dict[str, Any]) -> None:
         with self._lock:
