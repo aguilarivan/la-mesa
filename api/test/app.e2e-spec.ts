@@ -793,6 +793,22 @@ describe('POST /ai/live/gemini/connect', () => {
     expect(status.text).not.toContain(key);
   });
 
+  it('acepta una clave copiada como variable y explica el texto mal pegado', async () => {
+    await start({}, () => json({ name: 'auth_tokens/sesion' }));
+    const bad = await api()
+      .post('/ai/live/gemini/connect')
+      .send({ key: 'Nombre de mi clave' })
+      .expect(400);
+    expect(bad.body.error).toContain('botón Copiar');
+    expect(bad.text).not.toContain('Nombre de mi clave');
+    expect(http.calls).toHaveLength(0);
+    await api()
+      .post('/ai/live/gemini/connect')
+      .send({ key: `export GEMINI_API_KEY="${key}"` })
+      .expect(204);
+    expect(http.calls[0].init.headers).toMatchObject({ 'x-goog-api-key': key });
+  });
+
   it('no conserva la clave rechazada ni acepta pedidos de otro sitio', async () => {
     await start({}, () => json({}, 403));
     await api()

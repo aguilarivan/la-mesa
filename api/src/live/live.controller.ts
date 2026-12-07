@@ -1,10 +1,10 @@
 import { Body, Controller, Header, HttpCode, Post } from '@nestjs/common';
+import { badRequest } from '../common/errors.js';
 import { GeminiLiveService } from './gemini-live.service.js';
 import {
   geminiConnectSchema,
   liveContextSchema,
   liveSchema,
-  type GeminiConnection,
   type LiveContext,
   type LiveInput,
 } from './live.schema.js';
@@ -20,10 +20,14 @@ export class LiveController {
   @Post('live/gemini/connect')
   @HttpCode(204)
   @Header('Cache-Control', 'no-store')
-  connectGemini(
-    @Body({ schema: geminiConnectSchema }) { key }: GeminiConnection,
-  ) {
-    return this.gemini.connect(key);
+  connectGemini(@Body() body: unknown) {
+    const input = geminiConnectSchema.safeParse(body);
+    if (!input.success) {
+      throw badRequest(
+        'El texto pegado no parece una clave de Gemini. En Google AI Studio, usá el botón Copiar de la clave. El nombre o ID de la clave no sirve.',
+      );
+    }
+    return this.gemini.connect(input.data.key);
   }
 
   @Post('live/gemini')

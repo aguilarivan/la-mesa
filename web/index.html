@@ -203,7 +203,7 @@
   <form id="live-setup" class="engine" autocomplete="off" hidden>
     <p class="voice-note">Creá una clave en <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio</a> con un proyecto del nivel gratuito.</p>
     <label for="gemini-key">Clave de Gemini</label>
-    <input id="gemini-key" type="password" autocomplete="off" autocorrect="off" spellcheck="false" required minlength="20" maxlength="200" aria-describedby="gemini-key-note">
+    <input id="gemini-key" type="password" autocomplete="off" autocorrect="off" spellcheck="false" required maxlength="512" aria-describedby="gemini-key-note">
     <p id="gemini-key-note" class="voice-note">La Mesa la usa hasta que cierres el servidor local.</p>
     <button id="connect-gemini" type="submit" class="primary">Conectar Gemini</button>
   </form>

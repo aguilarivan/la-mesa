@@ -25,8 +25,13 @@ export type LiveInput = z.infer<typeof liveSchema>;
 export const geminiConnectSchema = z.object({
   key: z
     .string()
-    .trim()
-    .regex(/^[A-Za-z0-9_-]{20,200}$/),
+    .max(512)
+    .transform((pasted) => {
+      const value = pasted
+        .trim()
+        .replace(/^(?:export\s+)?(?:GOOGLE|GEMINI)_API_KEY\s*=\s*/, '');
+      const quoted = value.match(/^(["'])([^\r\n]*)\1$/);
+      return quoted ? quoted[2].trim() : value;
+    })
+    .pipe(z.string().regex(/^[A-Za-z0-9_-]{20,200}$/)),
 });
-
-export type GeminiConnection = z.infer<typeof geminiConnectSchema>;
