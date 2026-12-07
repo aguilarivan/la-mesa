@@ -206,6 +206,7 @@ test('Vega marca un «creo» y una falta de respeto cierra la voz al instante', 
   await answerRequest(page, '/ai/live/gemini', route => route.fulfill({ json: { token: 'auth_tokens/ficticio', setup: { model: 'models/gemini-4-live' } } }));
   let session;
   const opening = [];
+  let instructions = '';
   const rebukes = [];
   page.on('request', request => {
     if (request.url().endsWith('/audio/vega-creo.mp3')) rebukes.push(request.url());
@@ -214,14 +215,18 @@ test('Vega marca un «creo» y una falta de respeto cierra la voz al instante', 
     session = route;
     route.onMessage(raw => {
       const message = JSON.parse(raw);
-      if (message.setup) route.send(JSON.stringify({ setupComplete: {} }));
+      if (message.setup) {
+        instructions = message.setup.systemInstruction?.parts?.at(-1)?.text || '';
+        route.send(JSON.stringify({ setupComplete: {} }));
+      }
       if (message.realtimeInput?.text) opening.push(message.realtimeInput.text);
     });
   });
   await prepare(page);
   await page.getByRole('button', { name: 'Voz en vivo', exact: true }).click();
   await page.getByRole('button', { name: 'Iniciar llamada' }).click();
-  await expect.poll(() => opening[0] || '').toContain('«creo que»');
+  await expect.poll(() => opening.length).toBe(1);
+  expect(instructions).toContain('«creo que»');
   const send = serverContent => session.send(JSON.stringify({ serverContent }));
 
   send({ turnComplete: true });

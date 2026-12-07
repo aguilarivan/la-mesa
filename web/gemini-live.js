@@ -30,7 +30,6 @@ export class GeminiLiveCall {
     this.closeSocket();
     const controller = new AbortController();
     this.controller = controller;
-    this.guidance = guidance;
     try {
       if (!this.context) this.openAudio();
       this.resumeAudio().catch(()=>{
@@ -63,7 +62,12 @@ export class GeminiLiveCall {
       const socket = new WebSocket(url);
       this.socket = socket;
       socket.binaryType = 'arraybuffer';
-      socket.onopen = ()=>{ if (this.socket === socket) this.send({setup:session.setup}); };
+      const setup = session.setup;
+      if (guidance) {
+        const parts = setup.systemInstruction?.parts ?? [];
+        setup.systemInstruction = {parts:[...parts,{text:guidance}]};
+      }
+      socket.onopen = ()=>{ if (this.socket === socket) this.send({setup}); };
       socket.onmessage = ({data})=>{
         if (this.socket !== socket) return;
         try {
@@ -119,7 +123,7 @@ export class GeminiLiveCall {
       this.mic.port.postMessage(!this.muted);
       this.onState('El profe está preparando la primera pregunta.',false);
       this.turnPending = this.send({realtimeInput:{
-        text:['Empezá ahora. Si ya hubo intercambio, seguí desde la última respuesta. Hacé una sola pregunta.',this.guidance].filter(Boolean).join(' ')
+        text:'Empezá ahora. Si ya hubo intercambio, seguí desde la última respuesta. Hacé una sola pregunta.'
       }});
       return;
     }
