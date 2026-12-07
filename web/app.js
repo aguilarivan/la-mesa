@@ -1289,6 +1289,17 @@ function rememberLiveCaption() {
   }
   liveCaptionBuffer = '';
 }
+async function showLiveInputs(call) {
+  const select = $('live-input');
+  const selected = select.value;
+  const devices = await navigator.mediaDevices.enumerateDevices().catch(()=>[]);
+  if (liveCall !== call || $('live-retry').hidden) return;
+  const inputs = devices.filter(device=>device.kind === 'audioinput' && device.deviceId && device.deviceId !== 'default' && device.deviceId !== 'communications');
+  select.replaceChildren(new Option('Predeterminada del sistema',''),...inputs.map((device,i)=>
+    new Option(device.label || 'Micrófono '+(i+1),device.deviceId)));
+  if (inputs.some(device=>device.deviceId === selected)) select.value = selected;
+  $('live-input-options').hidden = false;
+}
 function switchLive(slot) {
   if (!liveCall) return;
   rememberLiveCaption();
@@ -1301,7 +1312,7 @@ function switchLive(slot) {
   $('scene-caption').textContent = ch.name + ' tiene la palabra.';
   $('live-caption').textContent = '';
   $('enable-audio').hidden = true;
-  $('live-retry').hidden = true;
+  $('live-retry').hidden = $('live-input-options').hidden = true;
   $('live-mic').disabled = false;
   $('live-feedback').disabled = true;
   liveState('Conectando con '+ch.name+'…');
@@ -1314,7 +1325,7 @@ function switchLive(slot) {
   const history = liveHistory.slice(-16).map(({speaker,text,partial})=>({
     speaker,text:partial ? '(Intervención parcial) '+text : text
   }));
-  liveCall.connect({character:id,mode,notes:liveNotes,history});
+  liveCall.connect({character:id,mode,notes:liveNotes,history},$('live-input').value);
 }
 function selectedLiveMaterial() {
   return $('focus').value ? focusPool().map(source=>source.quote).join('\n') : $('material').value.trim();
@@ -1443,12 +1454,15 @@ $('connect-live').onclick = ()=>{
       }
       updateLiveFeedback();
     },
-    onError:message=>{
+    onError:(message,errorName)=>{
       rememberLiveCaption();
       liveState(message);
       $('live-mic').disabled = true;
       $('live-feedback').disabled = true;
       $('live-retry').hidden = false;
+      if (['NotReadableError','NotFoundError','AbortError','OverconstrainedError'].includes(errorName)) {
+        showLiveInputs(liveCall);
+      }
     }
   });
   const [title,,sceneStatus] = modes[mode].exam;

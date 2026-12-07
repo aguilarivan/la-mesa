@@ -1,3 +1,5 @@
+import { openMicrophone, voiceError } from './microphone.js';
+
 const socketEndpoint = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
 function appendTranscript(previous,chunk) {
@@ -23,7 +25,7 @@ export class GeminiLiveCall {
     return Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
   }
 
-  async connect(payload) {
+  async connect(payload,deviceId) {
     this.closeSocket();
     const controller = new AbortController();
     this.controller = controller;
@@ -33,9 +35,7 @@ export class GeminiLiveCall {
         if (!controller.signal.aborted) this.onState('Tocá «Activar audio» para escuchar.',false,true);
       });
       if (!this.stream) {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
-        });
+        const stream = await openMicrophone(deviceId,controller.signal);
         if (controller.signal.aborted) {
           stream.getTracks().forEach(track=>track.stop());
           return;
@@ -75,8 +75,7 @@ export class GeminiLiveCall {
         this.fail([1008, 1013].includes(code) ? 'Gemini rechazó la sesión. Revisá los permisos y la cuota en AI Studio.' : 'Se cortó la llamada con Gemini.');
       };
     } catch (error) {
-      if (!controller.signal.aborted) this.fail(error.name === 'NotAllowedError' ?
-        'El navegador no dio permiso para usar el micrófono.' : error.message || 'No pude abrir la llamada.');
+      if (!controller.signal.aborted) this.fail(voiceError(error),error.name);
     }
   }
 
@@ -275,8 +274,8 @@ export class GeminiLiveCall {
     this.context = this.samples = this.analyser = this.volume = null;
   }
 
-  fail(message) {
+  fail(message,errorName) {
     this.close();
-    this.onError(message);
+    this.onError(message,errorName);
   }
 }

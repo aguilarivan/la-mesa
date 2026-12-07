@@ -1,3 +1,5 @@
+import { openMicrophone, voiceError } from './microphone.js';
+
 export class LiveCall {
   constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState}) {
     this.audio = audio;
@@ -9,7 +11,7 @@ export class LiveCall {
     this.muted = false;
   }
 
-  async connect(payload) {
+  async connect(payload,deviceId) {
     if (!this.context && window.AudioContext) {
       this.context = new AudioContext();
       this.context.resume().catch(()=>{});
@@ -19,9 +21,7 @@ export class LiveCall {
     this.controller = controller;
     try {
       if (!this.stream) {
-        const input = await navigator.mediaDevices.getUserMedia({
-          audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
-        });
+        const input = await openMicrophone(deviceId,controller.signal);
         if (controller.signal.aborted) {
           input.getTracks().forEach(track=>track.stop());
           return;
@@ -124,8 +124,7 @@ export class LiveCall {
       const sdp = await response.text();
       if (!controller.signal.aborted) await peer.setRemoteDescription({type:'answer',sdp});
     } catch (error) {
-      if (!controller.signal.aborted) this.fail(error.name === 'NotAllowedError' ?
-        'El navegador no dio permiso para usar el micrófono.' : error.message || 'No pude abrir la llamada.');
+      if (!controller.signal.aborted) this.fail(voiceError(error),error.name);
     }
   }
 
@@ -178,8 +177,8 @@ export class LiveCall {
     this.context = null;
   }
 
-  fail(message) {
+  fail(message,errorName) {
     this.close();
-    this.onError(message);
+    this.onError(message,errorName);
   }
 }

@@ -126,3 +126,37 @@ test('envía audio en vivo y conserva el contexto entre profes', async ({ page }
   await page.getByRole('button',{name:'Descargar transcripción'}).click();
   expect((await downloadReady).suggestedFilename()).toBe('la-mesa-transcripcion.txt');
 });
+
+test('puede elegir otro micrófono cuando el navegador no abre el predeterminado', async ({ page }) => {
+  await answerRequest(page,'/ai/status',route=>route.fulfill({json:{defaultProfile:'demo',profiles:[],geminiLive:{available:true}}}));
+  await answerRequest(page,'/ai/live/gemini',route=>route.fulfill({json:{token:'auth_tokens/ficticio',setup:{model:'models/gemini-4-live'}}}));
+  await page.routeWebSocket(url=>url.hostname === 'generativelanguage.googleapis.com',route=>{
+    route.onMessage(raw=>{
+      if (JSON.parse(raw).setup) route.send(JSON.stringify({setupComplete:{}}));
+    });
+  });
+
+  await page.addInitScript(()=>{
+    const devices = navigator.mediaDevices;
+    const original = devices.getUserMedia.bind(devices);
+    window.captureAttempts = [];
+    devices.enumerateDevices = async()=>[{kind:'audioinput',deviceId:'otro',label:'Micrófono de prueba'}];
+    devices.getUserMedia = constraints=>{
+      window.captureAttempts.push(constraints.audio);
+      if (constraints.audio.deviceId?.exact === 'otro') return original({audio:true});
+      return Promise.reject(new DOMException('Could not start audio source','NotReadableError'));
+    };
+  });
+
+  await prepare(page);
+  await page.getByRole('button',{name:'Voz en vivo',exact:true}).click();
+  await page.getByRole('button',{name:'Iniciar llamada'}).click();
+  await expect(page.locator('#live-status')).toContainText('no pudo abrirlo');
+  expect(await page.evaluate(()=>window.captureAttempts)).toEqual([
+    {echoCancellation:true,noiseSuppression:true,autoGainControl:true},true,
+  ]);
+  await page.getByLabel('Entrada de micrófono').selectOption({label:'Micrófono de prueba'});
+  await page.getByRole('button',{name:'Reconectar',exact:true}).click();
+  await expect(page.locator('#live-status')).toContainText('primera pregunta');
+  expect((await page.evaluate(()=>window.captureAttempts)).at(-1)).toMatchObject({deviceId:{exact:'otro'}});
+});
