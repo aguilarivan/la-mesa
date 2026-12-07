@@ -25,13 +25,21 @@ export type LiveInput = z.infer<typeof liveSchema>;
 export const geminiConnectSchema = z.object({
   key: z
     .string()
-    .max(512)
+    .max(4096)
     .transform((pasted) => {
       const value = pasted
+        .replace(/[\u200B-\u200F\u2060\uFEFF]/g, '')
         .trim()
         .replace(/^(?:export\s+)?(?:GOOGLE|GEMINI)_API_KEY\s*=\s*/, '');
-      const quoted = value.match(/^(["'])([^\r\n]*)\1$/);
+      const quoted = value.match(/^(["'`])([^\r\n]*)\1$/);
       return quoted ? quoted[2].trim() : value;
     })
-    .pipe(z.string().regex(/^[A-Za-z0-9_-]{20,200}$/)),
+    .pipe(
+      // La clave es un token opaco. Google verifica su validez.
+      z
+        .string()
+        .min(12)
+        .max(2048)
+        .regex(/^[A-Za-z0-9._~+\/-]+={0,2}$/),
+    ),
 });

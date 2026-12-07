@@ -24,7 +24,7 @@ export class LiveController {
     const input = geminiConnectSchema.safeParse(body);
     if (!input.success) {
       throw badRequest(
-        'El texto pegado no parece una clave de Gemini. En Google AI Studio, usá el botón Copiar de la clave. El nombre o ID de la clave no sirve.',
+        'El texto pegado no es un valor de clave que pueda enviarse a Google. En Google AI Studio, abrí la clave y usá el botón Copiar del valor completo.',
       );
     }
     return this.gemini.connect(input.data.key);

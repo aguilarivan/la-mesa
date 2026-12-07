@@ -807,6 +807,14 @@ describe('POST /ai/live/gemini/connect', () => {
       .send({ key: `export GEMINI_API_KEY="${key}"` })
       .expect(204);
     expect(http.calls[0].init.headers).toMatchObject({ 'x-goog-api-key': key });
+    const opaque = 'ficticia.formato+/ampliado==';
+    await api()
+      .post('/ai/live/gemini/connect')
+      .send({ key: '\u200B`' + opaque + '`\u2060' })
+      .expect(204);
+    expect(http.calls[1].init.headers).toMatchObject({
+      'x-goog-api-key': opaque,
+    });
   });
 
   it('no conserva la clave rechazada ni acepta pedidos de otro sitio', async () => {
