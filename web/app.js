@@ -689,8 +689,7 @@ function openTurn() {
   $('speaker').textContent = ch.name + ' · ' + role;
   $('question').textContent = question;
   $('round-label').textContent = 'PREGUNTA '+(turn+1)+' / '+questions.length;
-  const hostName = liveGuest && roster[stage.seats[liveGuest.host]].name;
-  $('scene-caption').textContent = hostName ? ch.name+' interviene. Después sigue '+hostName+'.' : ch.name+' tiene la palabra.';
+  $('scene-caption').textContent = ch.name + ' tiene la palabra.';
   $('answer').value = '';
   $('exam-status').textContent = '';
   renderAssessment(mode === 'rendir' ? null : assessment);
@@ -794,6 +793,7 @@ function closeExam(reason,examMode) {
   liveCall?.close();
   liveCall = undefined;
   liveGuest = undefined;
+  stage.lookAt = -1;
   liveNotes = '';
   show('failure','La mesa se cierra','Escuchá la devolución final.','EXAMEN INTERRUMPIDO');
   $('round-label').textContent = ch.name;
@@ -1447,6 +1447,7 @@ function switchLive(slot,{host,resume = false} = {}) {
   const ch = roster[id];
   liveGuest = host === undefined ? undefined : {host,answered:false};
   stage.active = slot;
+  stage.lookAt = host ?? -1;
   interimInsult = '';
   liveFeedbackRequested = awaitingLiveFeedback = queuedRebuke = false;
   $('live-rebuke').hidden = true;
@@ -1689,6 +1690,7 @@ function endLive() {
   liveCall?.close();
   liveCall = undefined;
   liveGuest = undefined;
+  stage.lookAt = -1;
   liveNotes = '';
   stage.active = -1;
   stage.speaking = false;
