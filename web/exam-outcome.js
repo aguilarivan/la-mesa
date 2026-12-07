@@ -6,7 +6,6 @@ const directInsult = new RegExp(
   '|(?:la concha de tu madre|chupame (?:un huevo|la pija)|cerra el orto|callate la boca)\\b' +
   '|(?:hac[ea] lo que (?:quieras|quiera) )?(?:que )?'+insult+'(?:\\s+(?:profe|doctora?))?$)',
 );
-const insultVocative = new RegExp('^'+insult+'$');
 const uncertain = /^(?:(?:eh|mmm+|bueno|perdon|profe)\s+)*(?:(?:no se(?: la respuesta)?|ni idea|me trabe|me bloquee|me quede en blanco|estoy trabad[oa]|no me sale|no me acuerdo|paso|pasemos)(?:\s+(?:profe|perdon|nada|no se|me trabe|me quede en blanco))*)$/;
 
 function normalize(text) {
@@ -32,17 +31,14 @@ export function insultEvidence(value, examiner = '') {
       const remainder = withoutName.slice(match[0].length).trim();
       if (!/^(?:es (?:lo que|una? (?:frase|oracion|expresion|insulto))|fue lo que|dijo el personaje)\b/.test(remainder)) return match[0];
     }
-    const vocative = clause.match(/,\s*([^,]+)$/)?.[1]?.trim();
-    if (vocative && insultVocative.test(vocative) &&
-        !/\b(?:dijo|dice|la palabra|la frase|el termino)\b/.test(withoutName)) return vocative;
   }
   return '';
 }
 
 export function examinerClosedForDisrespect(value) {
-  const line = removeQuotes(value).replace(/[,¿¡:\s]+/g,' ').trim();
-  return /(?:^|[.!?]\s+)(?:ante|por|debido a) (?:esa |esta |la |tu |su )?(?:falta de respeto|insulto(?: directo)?)\s+(?:se (?:termina|cierra)|doy por terminado|cierro|termino|corto) (?:el examen|el oral|la mesa)\b/.test(line) ||
-    /(?:^|[.!?]\s+)(?:doy por terminado|cierro|termino|corto|se (?:termina|cierra)) (?:el examen|el oral|la mesa) (?:por|debido a) (?:esa |esta |la |tu |su )?(?:falta de respeto|insulto(?: directo)?)\b/.test(line);
+  const line = removeQuotes(value).replace(/[¿¡:\s]+/g,' ').trim();
+  return /(?:^|[.!?]\s+)(?:ante|por|debido a) (?:esa |esta |la |tu |su )?(?:falta de respeto|insulto(?: directo)?),\s*(?:se (?:termina|cierra)|doy por terminado|cierro|termino|corto) (?:el examen|el oral|la mesa)(?:[.!]|$)/.test(line) ||
+    /(?:^|[.!?]\s+)(?:doy por terminado|cierro|termino|corto|se (?:termina|cierra)) (?:el examen|el oral|la mesa) (?:por|debido a) (?:esa |esta |tu |su )(?:falta de respeto|insulto(?: directo)?)(?:[.!]|$)/.test(line);
 }
 
 export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {

@@ -153,13 +153,16 @@ export class GeminiLiveCall {
         id,name,response:{recibido:name === disrespectTool}
       }));
       this.send({toolResponse:{functionResponses}});
-      if (this.heardStudent && calls.some(({name})=>name === disrespectTool)) this.onDisrespect?.();
+      if (calls.some(({name})=>name === disrespectTool)) {
+        if (this.heardStudent) this.onDisrespect?.();
+        else if (this.finishedOpening) this.pendingDisrespectAt = performance.now();
+      }
       return;
     }
     const content = message.serverContent;
     if (!content) return;
+    if (content.interimInputTranscription?.text || content.inputTranscription?.text) this.heardStudent = true;
     if (content.interimInputTranscription?.text) {
-      this.heardStudent = true;
       this.turnPending = true;
       this.onInterim?.(content.interimInputTranscription.text);
       if (!this.ready) return;
@@ -167,7 +170,6 @@ export class GeminiLiveCall {
     }
     if (content.inputTranscription) {
       const transcript = content.inputTranscription;
-      if (transcript.text) this.heardStudent = true;
       this.student = appendTranscript(this.student,transcript.text);
       // Las transcripciones del alumno llegan independientemente del turno del profe.
       if (transcript.finished !== false && this.student.trim()) {
@@ -181,6 +183,11 @@ export class GeminiLiveCall {
         this.turnPending = true;
         this.flushLine('student');
       }
+      if (!this.ready) return;
+    }
+    if (content.inputTranscription?.text && performance.now() - this.pendingDisrespectAt < 2500) {
+      this.pendingDisrespectAt = -Infinity;
+      this.onDisrespect?.();
       if (!this.ready) return;
     }
     if (content.interrupted || content.outputTranscription || content.modelTurn ||
@@ -206,6 +213,10 @@ export class GeminiLiveCall {
     if (content.generationComplete || content.turnComplete) this.flushLine('teacher');
     if (content.turnComplete) {
       this.turnPending = content.interactionStatus === 'IN_PROGRESS';
+      if (!this.turnPending) {
+        this.finishedOpening = true;
+        this.heardStudent = false;
+      }
       this.onTurnEnd?.();
       if (this.ready && !this.playing.size) this.onState('Te toca. Podés hablar.',false);
     }
@@ -305,7 +316,8 @@ export class GeminiLiveCall {
     clearTimeout(this.timeout);
     this.controller?.abort();
     this.ready = false;
-    this.heardStudent = false;
+    this.heardStudent = this.finishedOpening = false;
+    this.pendingDisrespectAt = -Infinity;
     this.turnPending = false;
     this.mic?.port.postMessage(false);
     const socket = this.socket;
