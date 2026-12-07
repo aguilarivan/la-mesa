@@ -1,11 +1,12 @@
-const insult = '(?:pelotud[oa]|bolud[oa]|forr[oa]|imbecil|idiota|estupid[oa]|tarad[oa]|mogolic[oa]|gil(?:a|es)?|hij[oa] de(?: la| mil| re mil)? puta|vie[jg][oa] de mierda|profe(?:sor(?:a)?)? de mierda)';
+const insult = '(?:pelotud[oa]|bolud[oa]|forr[oa]|imbecil|idiota|estupid[oa]|tarad[oa]|mogolic[oa]|gil(?:a|es)?|hij[oa] de(?: la| mil| re mil)? puta|conchud[oa]|viej[oa] put[oa]|vie[jg][oa] de mierda|profe(?:sor(?:a)?)? de mierda)';
 const directInsult = new RegExp(
   '^(?:(?:ah|ay|eh|bueno|pero|che|dale|profe(?:sor(?:a)?)?|doctora?|vos|usted)\\s+)*' +
   '(?:(?:sos|eres|usted es) (?:un[ao]? )?(?:(?:re|alta?|tremend[oa]|terrible|flor de|viej[oa]) )*'+insult+'\\b' +
   '|(?:anda(?:te)?|vete|vayase) (?:a la mierda|a cagar|a la puta que te pario|a la concha de tu madre)\\b' +
   '|(?:la concha de tu madre|chupame (?:un huevo|la pija)|cerra el orto|callate la boca)\\b' +
-  '|(?:que )?'+insult+'(?:\\s+(?:profe|doctora?))?$)',
+  '|(?:hac[ea] lo que (?:quieras|quiera) )?(?:que )?'+insult+'(?:\\s+(?:profe|doctora?))?$)',
 );
+const insultVocative = new RegExp('^'+insult+'$');
 const uncertain = /^(?:(?:eh|mmm+|bueno|perdon|profe)\s+)*(?:(?:no se(?: la respuesta)?|ni idea|me trabe|me bloquee|me quede en blanco|estoy trabad[oa]|no me sale|no me acuerdo|paso|pasemos)(?:\s+(?:profe|perdon|nada|no se|me trabe|me quede en blanco))*)$/;
 
 function normalize(text) {
@@ -27,12 +28,21 @@ export function insultEvidence(value, examiner = '') {
     const spoken = clause.replace(/[,¿¡:\s]+/g,' ').trim();
     const withoutName = name && spoken.endsWith(' '+name) ? spoken.slice(0,-name.length).trim() : spoken;
     const match = directInsult.exec(withoutName);
-    if (!match) continue;
-    const remainder = withoutName.slice(match[0].length).trim();
-    if (/^(?:es (?:lo que|una? (?:frase|oracion|expresion|insulto))|fue lo que|dijo el personaje)\b/.test(remainder)) continue;
-    return match[0];
+    if (match) {
+      const remainder = withoutName.slice(match[0].length).trim();
+      if (!/^(?:es (?:lo que|una? (?:frase|oracion|expresion|insulto))|fue lo que|dijo el personaje)\b/.test(remainder)) return match[0];
+    }
+    const vocative = clause.match(/,\s*([^,]+)$/)?.[1]?.trim();
+    if (vocative && insultVocative.test(vocative) &&
+        !/\b(?:dijo|dice|la palabra|la frase|el termino)\b/.test(withoutName)) return vocative;
   }
   return '';
+}
+
+export function examinerClosedForDisrespect(value) {
+  const line = removeQuotes(value).replace(/[,¿¡:\s]+/g,' ').trim();
+  return /(?:^|[.!?]\s+)(?:ante|por|debido a) (?:esa |esta |la |tu |su )?(?:falta de respeto|insulto(?: directo)?)\s+(?:se (?:termina|cierra)|doy por terminado|cierro|termino|corto) (?:el examen|el oral|la mesa)\b/.test(line) ||
+    /(?:^|[.!?]\s+)(?:doy por terminado|cierro|termino|corto|se (?:termina|cierra)) (?:el examen|el oral|la mesa) (?:por|debido a) (?:esa |esta |la |tu |su )?(?:falta de respeto|insulto(?: directo)?)\b/.test(line);
 }
 
 export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {

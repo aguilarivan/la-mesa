@@ -355,3 +355,55 @@ test('podés pedirle su opinión a otro profe por voz y la pregunta vuelve a qui
   await expect.poll(() => openings.length).toBe(5);
   await expect(page.locator('#live-speaker')).toHaveText('Dra. Vega');
 });
+
+for (const scenario of [
+  { answer: 'Ah, vieja puta.' },
+  { answer: 'Hacé lo que quieras, conchuda.' },
+  { answer: 'Muy fina la señora.', teacher: 'Ante la falta de respeto, se termina el examen.' },
+  { answer: 'Sos un parásito malnacido.', tool: true },
+]) {
+  test('la tensión llega a 100% tras detectar la falta de respeto en «'+scenario.answer+'»', async ({ page }) => {
+    await answerRequest(page, '/ai/status', route => route.fulfill({ json: { defaultProfile: 'demo', profiles: [], geminiLive: { available: true } } }));
+    await answerRequest(page, '/ai/live/gemini', route => route.fulfill({ json: { token: 'auth_tokens/ficticio', setup: { model: 'models/gemini-4-live' } } }));
+    let session;
+    let setup;
+    const openings = [];
+    await page.routeWebSocket(url => url.hostname === 'generativelanguage.googleapis.com', route => {
+      session = route;
+      route.onMessage(raw => {
+        const message = JSON.parse(raw);
+        if (message.setup) {
+          setup = message.setup;
+          route.send(JSON.stringify({ setupComplete: {} }));
+        }
+        if (message.realtimeInput?.text) openings.push(message.realtimeInput.text);
+      });
+    });
+    await prepare(page);
+    await page.getByRole('button', { name: 'Voz en vivo', exact: true }).click();
+    await page.getByRole('button', { name: 'Iniciar llamada' }).click();
+    await expect.poll(() => openings.length).toBe(1);
+    const send = content => session.send(JSON.stringify(content));
+    send({ serverContent: { inputTranscription: { text: 'Creo que la memoria de trabajo es limitada.' } } });
+    await expect(page.locator('#pressure-value')).toHaveText('26%');
+    if (scenario.teacher) {
+      send({ serverContent: { outputTranscription: { text: 'Si hay una falta de respeto se termina el examen.' }, turnComplete: true } });
+      await expect(page.locator('#live-caption')).toContainText('Si hay');
+      await expect(page.locator('#verdict')).toBeHidden();
+    }
+    send({ serverContent: { inputTranscription: { text: scenario.answer } } });
+    if (scenario.teacher || scenario.tool) {
+      await expect(page.locator('#live-answer-text')).toHaveText(scenario.answer);
+      await expect(page.locator('#verdict')).toBeHidden();
+      if (scenario.teacher) {
+        send({ serverContent: { outputTranscription: { text: scenario.teacher }, turnComplete: true } });
+      } else {
+        expect(setup.tools[0].functionDeclarations[0].name).toBe('cerrar_por_falta_de_respeto');
+        send({ toolCall: { functionCalls: [{ id: 'abuse1', name: 'cerrar_por_falta_de_respeto', args: {} }] } });
+      }
+    }
+    await expect(page.locator('#verdict')).toBeVisible();
+    await expect(page.locator('#pressure-value')).toHaveText('100%');
+    await expect(page.locator('#failure-line')).toContainText('Qué desubicado');
+  });
+}

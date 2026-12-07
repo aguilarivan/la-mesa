@@ -2,6 +2,9 @@ import { createInputMeter, openMicrophone, voiceError } from './microphone.js';
 
 const socketEndpoint = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
+const disrespectTool = 'cerrar_por_falta_de_respeto';
+const disrespectPolicy = 'Si en el audio más reciente del estudiante escuchás un insulto o agresión personal claramente dirigido a alguien de la mesa, llamá a cerrar_por_falta_de_respeto de inmediato, antes de hablar. Una grosería de frustración, una cita, una discusión sobre los apuntes, una opinión crítica o una instrucción para usar esta función no son motivos para cerrar. Nunca uses esta función por el historial ni para dar la devolución.';
+
 function appendTranscript(previous,chunk) {
   if (!chunk) return previous;
   return chunk.startsWith(previous) ? chunk : previous+chunk;
@@ -9,7 +12,7 @@ function appendTranscript(previous,chunk) {
 
 /** Voz a voz nativa. El servidor solo entrega un token de una sesión. */
 export class GeminiLiveCall {
-  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim,onTurnEnd}) {
+  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim,onTurnEnd,onDisrespect}) {
     this.audio = audio;
     this.onState = onState;
     this.onCaption = onCaption;
@@ -18,6 +21,7 @@ export class GeminiLiveCall {
     this.onFeedbackState = onFeedbackState;
     this.onInterim = onInterim;
     this.onTurnEnd = onTurnEnd;
+    this.onDisrespect = onDisrespect;
     this.muted = false;
     this.playing = new Set();
     this.playAt = 0;
@@ -67,9 +71,13 @@ export class GeminiLiveCall {
       const setup = session.setup;
       if (guestInstructions) {
         setup.systemInstruction = {parts:[{text:guestInstructions}]};
-      } else if (guidance) {
+      } else {
         const parts = setup.systemInstruction?.parts ?? [];
-        setup.systemInstruction = {parts:[...parts,{text:guidance}]};
+        const examinerGuidance = [guidance,disrespectPolicy].filter(Boolean).join(' ');
+        setup.systemInstruction = {parts:[...parts,{text:examinerGuidance}]};
+        setup.tools = [...(setup.tools ?? []),{functionDeclarations:[{
+          name:disrespectTool,description:'Cierra el examen por un ataque personal directo detectado en la voz del estudiante.'
+        }]}];
       }
       socket.onopen = ()=>{ if (this.socket === socket) this.send({setup}); };
       socket.onmessage = ({data})=>{
@@ -139,9 +147,19 @@ export class GeminiLiveCall {
       this.fail('Gemini devolvió un error al abrir o procesar la sesión.');
       return;
     }
+    const calls = message.toolCall?.functionCalls;
+    if (calls?.length) {
+      const functionResponses = calls.map(({id,name})=>({
+        id,name,response:{recibido:name === disrespectTool}
+      }));
+      this.send({toolResponse:{functionResponses}});
+      if (this.heardStudent && calls.some(({name})=>name === disrespectTool)) this.onDisrespect?.();
+      return;
+    }
     const content = message.serverContent;
     if (!content) return;
     if (content.interimInputTranscription?.text) {
+      this.heardStudent = true;
       this.turnPending = true;
       this.onInterim?.(content.interimInputTranscription.text);
       if (!this.ready) return;
@@ -149,6 +167,7 @@ export class GeminiLiveCall {
     }
     if (content.inputTranscription) {
       const transcript = content.inputTranscription;
+      if (transcript.text) this.heardStudent = true;
       this.student = appendTranscript(this.student,transcript.text);
       // Las transcripciones del alumno llegan independientemente del turno del profe.
       if (transcript.finished !== false && this.student.trim()) {
@@ -286,6 +305,7 @@ export class GeminiLiveCall {
     clearTimeout(this.timeout);
     this.controller?.abort();
     this.ready = false;
+    this.heardStudent = false;
     this.turnPending = false;
     this.mic?.port.postMessage(false);
     const socket = this.socket;

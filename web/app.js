@@ -4,7 +4,7 @@ import { GeminiLiveCall } from './gemini-live.js';
 import { venues } from './venues.js';
 import { Recorder, SpeechPlayer } from './voice.js';
 import { example, demoCast, demoLines, sideRemarks } from './demo-content.js';
-import { classifyAnswer, insultEvidence, addressedExaminer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
+import { classifyAnswer, insultEvidence, examinerClosedForDisrespect, addressedExaminer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, aside:-1, asideSpeaking:false, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false, liveGuest, guestTimer;
@@ -1594,6 +1594,9 @@ $('connect-live').onclick = ()=>{
       updateLiveFeedback();
     },
     onFeedbackState:updateLiveFeedback,
+    onDisrespect:()=>{
+      if (liveCall && !liveGuest && !liveFeedbackRequested) closeExam('insult','live');
+    },
     onTurnEnd:({interrupted = false} = {})=>{
       const guest = liveGuest;
       if (!guest) return;
@@ -1623,7 +1626,12 @@ $('connect-live').onclick = ()=>{
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
       if (role === 'teacher' && queuedRebuke && /como que cre|examen final|sin (?:el )?creo/.test(text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,''))) queuedRebuke = false;
       const feedback = role === 'teacher' && awaitingLiveFeedback;
+      const respondsToStudent = liveHistory.at(-1)?.speaker === 'Vos';
       liveHistory.push({speaker,text,partial,feedback});
+      if (role === 'teacher' && !liveGuest && !feedback && respondsToStudent && examinerClosedForDisrespect(text)) {
+        closeExam('insult','live');
+        return;
+      }
       if (feedback) {
         awaitingLiveFeedback = false;
         if (partial) liveFeedbackRequested = false;
