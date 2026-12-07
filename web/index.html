@@ -132,6 +132,12 @@
         <p id="live-answer-text"></p>
       </div>
       <audio id="live-audio" autoplay></audio>
+      <div id="mic-meter" class="mic-meter" data-state="waiting">
+        <span class="mic-meter-bars" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </span>
+        <span id="mic-signal">Esperando micrófono</span>
+      </div>
       <div class="live-controls" aria-label="Controles de la llamada">
         <button id="enable-audio" class="secondary" type="button" hidden>Activar audio</button>
         <button id="live-mic" class="secondary" type="button" aria-pressed="false">Silenciar micrófono</button>

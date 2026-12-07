@@ -1,4 +1,4 @@
-import { openMicrophone, voiceError } from './microphone.js';
+import { createInputMeter, openMicrophone, voiceError } from './microphone.js';
 
 export class LiveCall {
   constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState}) {
@@ -27,6 +27,7 @@ export class LiveCall {
           return;
         }
         this.stream = input;
+        this.inputMeter = createInputMeter(this.context,input);
       }
       this.setMicMuted(this.muted);
       const peer = new RTCPeerConnection();
@@ -149,6 +150,10 @@ export class LiveCall {
     this.stream?.getAudioTracks().forEach(track=>{ track.enabled = !muted; });
   }
 
+  inputLevel() {
+    return this.inputMeter?.level() ?? null;
+  }
+
   voiceLevel() {
     if (!this.samples || this.context?.state !== 'running') return null;
     this.analyser.getFloatTimeDomainData(this.samples);
@@ -173,6 +178,8 @@ export class LiveCall {
     this.closePeer();
     this.stream?.getTracks().forEach(track=>track.stop());
     this.stream = null;
+    this.inputMeter?.close();
+    this.inputMeter = null;
     this.context?.close().catch(()=>{});
     this.context = null;
   }

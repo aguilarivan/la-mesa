@@ -160,3 +160,42 @@ test('puede elegir otro micrófono cuando el navegador no abre el predeterminado
   await expect(page.locator('#live-status')).toContainText('primera pregunta');
   expect((await page.evaluate(()=>window.captureAttempts)).at(-1)).toMatchObject({deviceId:{exact:'otro'}});
 });
+
+test('muestra la señal del micrófono y baja las barras al silenciarlo', async ({ page }) => {
+  await answerRequest(page,'/ai/status',route=>route.fulfill({json:{defaultProfile:'demo',profiles:[],geminiLive:{available:true}}}));
+  await answerRequest(page,'/ai/live/gemini',route=>route.fulfill({json:{token:'auth_tokens/ficticio',setup:{model:'models/gemini-4-live'}}}));
+  await page.routeWebSocket(url=>url.hostname === 'generativelanguage.googleapis.com',route=>{
+    route.onMessage(raw=>{
+      if (JSON.parse(raw).setup) route.send(JSON.stringify({setupComplete:{}}));
+    });
+  });
+  await page.addInitScript(()=>{
+    navigator.mediaDevices.getUserMedia = async()=>{
+      const context = new AudioContext();
+      const input = context.createOscillator();
+      const volume = context.createGain();
+      const output = context.createMediaStreamDestination();
+      volume.gain.value = 0;
+      input.connect(volume).connect(output);
+      input.start();
+      await context.resume();
+      window.speakIntoTestMic = ()=>volume.gain.setValueAtTime(.08,context.currentTime);
+      return output.stream;
+    };
+  });
+
+  await prepare(page);
+  await page.getByRole('button',{name:'Voz en vivo',exact:true}).click();
+  await page.getByRole('button',{name:'Iniciar llamada'}).click();
+  const meter = page.locator('#mic-meter');
+  await expect(meter).toContainText('Micrófono listo');
+  await expect(meter.locator('.lit')).toHaveCount(0);
+  await page.evaluate(()=>window.speakIntoTestMic());
+  await expect(meter).toContainText('Micrófono con señal');
+  await expect(meter.locator('.lit').first()).toBeVisible();
+  await page.getByRole('button',{name:'Silenciar micrófono'}).click();
+  await expect(meter).toContainText('Micrófono silenciado');
+  await expect(meter.locator('.lit')).toHaveCount(0);
+  await page.getByRole('button',{name:'Terminar',exact:true}).click();
+  await expect(meter).toBeHidden();
+});

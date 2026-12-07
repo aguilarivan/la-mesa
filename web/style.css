@@ -835,3 +835,32 @@ dialog > .voice-note, dialog > form { margin-top: 12px; }
   .venue-panel { padding: 9px; }
   .layout[data-setup=venue][data-stage=setup] { grid-template-rows: minmax(82px,.37fr) minmax(0,1fr); }
 }
+
+.mic-meter {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 8px;
+  min-height: 22px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.mic-meter-bars {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 20px;
+}
+.mic-meter-bars i {
+  width: 3px;
+  height: 35%;
+  border-radius: 2px;
+  background: #625243;
+  transition: height 90ms, background-color 90ms;
+}
+.mic-meter-bars i:nth-child(even) { height: 53%; }
+.mic-meter-bars i.lit { height: 82%; background: #a9c797; }
+.mic-meter-bars i.lit:nth-child(even) { height: 100%; }
+.mic-meter-bars i.lit:nth-last-child(-n+2) { background: var(--gold); }
+.mic-meter[data-state=signal] { color: #bfd3b2; }
+.mic-meter[data-state=muted], .mic-meter[data-state=unavailable] { color: #ffcbb8; }

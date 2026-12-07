@@ -8,7 +8,7 @@ import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false;
-let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false;
+let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false, micMeterTimer;
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
@@ -408,6 +408,7 @@ function renderVenues() {
 }
 function show(name,title,subtitle,status) {
   examLaunchVersion++;
+  if (name !== 'live') clearTimeout(micMeterTimer);
   for (const id of ['demo','exam','live','failure','results']) {
     $(id).hidden = id !== name;
     $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && (name === 'live' || name === 'demo')) || (id === 'results' && name === 'failure'));
@@ -1272,6 +1273,25 @@ function prepareNotes(options) {
   }
   return true;
 }
+const micBars = [...$('mic-meter').querySelectorAll('i')];
+function updateMicMeter() {
+  clearTimeout(micMeterTimer);
+  if ($('live').hidden) return;
+  const level = liveCall?.inputLevel();
+  const state = !$('live-retry').hidden ? 'unavailable' : liveCall?.muted ? 'muted' :
+    level == null ? 'waiting' : level > 0 ? 'signal' : 'quiet';
+  const meter = $('mic-meter');
+  if (meter.dataset.state !== state) {
+    meter.dataset.state = state;
+    $('mic-signal').textContent = {
+      unavailable:'Micrófono sin conexión', muted:'Micrófono silenciado',
+      waiting:'Esperando micrófono', signal:'Micrófono con señal', quiet:'Micrófono listo'
+    }[state];
+  }
+  const active = state === 'signal' ? Math.ceil(level*micBars.length) : 0;
+  micBars.forEach((bar,i)=>bar.classList.toggle('lit',i<active));
+  micMeterTimer = setTimeout(updateMicMeter,75);
+}
 function updateLiveFeedback() {
   $('live-feedback').disabled = !liveCall?.feedbackReady || liveFeedbackRequested || !liveHistory.some(line=>line.speaker === 'Vos');
 }
@@ -1469,6 +1489,7 @@ $('connect-live').onclick = ()=>{
   show('live',title,gemini ? 'Gemini Live · audio en tiempo real' : 'OpenAI Realtime · audio en tiempo real',sceneStatus.replace('EN CURSO','EN VIVO'));
   $('round-label').textContent = 'MICRÓFONO';
   switchLive(0);
+  updateMicMeter();
   $('title').focus({preventScroll:true});
 };
 $('live-retry').onclick = ()=>switchLive(stage.active);
@@ -1496,6 +1517,7 @@ $('live-mic').onclick = ()=>{
   $('live-mic').setAttribute('aria-pressed',mute);
   $('live-mic').textContent = mute ? 'Reactivar micrófono' : 'Silenciar micrófono';
   $('round-label').textContent = mute ? 'MICRÓFONO SILENCIADO' : 'MICRÓFONO';
+  updateMicMeter();
 };
 function liveLineLabel({speaker,partial,feedback}) {
   return [speaker,feedback ? 'Devolución' : '',partial ? 'intervención parcial' : ''].filter(Boolean).join(' · ');
@@ -1550,7 +1572,10 @@ $('save-transcript').onclick = ()=>{
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 $('end-live').onclick = endLive;
-window.addEventListener('pagehide',()=>liveCall?.close());
+window.addEventListener('pagehide',()=>{
+  clearTimeout(micMeterTimer);
+  liveCall?.close();
+});
 // Cada fragmento sale una sola vez: con pocos fragmentos, preguntan menos rivales.
 function buildQuestions(pool) {
   const perRival = mode === 'aprender' ? 2 : 1;

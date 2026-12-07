@@ -1,4 +1,4 @@
-import { openMicrophone, voiceError } from './microphone.js';
+import { createInputMeter, openMicrophone, voiceError } from './microphone.js';
 
 const socketEndpoint = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
 
@@ -41,6 +41,7 @@ export class GeminiLiveCall {
           return;
         }
         this.stream = stream;
+        this.inputMeter = createInputMeter(this.context,stream);
       }
       await this.workletReady;
       if (controller.signal.aborted) return;
@@ -241,6 +242,10 @@ export class GeminiLiveCall {
     return this.context?.resume() ?? Promise.reject(Error('Sin audio.'));
   }
 
+  inputLevel() {
+    return this.inputMeter?.level() ?? null;
+  }
+
   voiceLevel() {
     if (!this.samples || this.context?.state !== 'running') return null;
     this.analyser.getFloatTimeDomainData(this.samples);
@@ -267,6 +272,8 @@ export class GeminiLiveCall {
     this.closeSocket();
     this.stream?.getTracks().forEach(track=>track.stop());
     this.stream = null;
+    this.inputMeter?.close();
+    this.inputMeter = null;
     this.source?.disconnect();
     this.mic?.disconnect();
     this.source = this.mic = null;
