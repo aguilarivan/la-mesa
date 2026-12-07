@@ -1,5 +1,6 @@
 :root {
   color-scheme: dark;
+  accent-color: #e9ba78;
   --bg: #100f0c;
   --panel: #1c1914;
   --surface: #231e17;
@@ -709,7 +710,19 @@ dialog > .voice-note, dialog > form { margin-top: 12px; }
 .material-actions { flex-wrap: wrap; }
 #live-examiners { color: var(--gold); }
 #live-setup { margin-block: 10px; }
-#gemini-key { width: 100%; }
+#gemini-key, .engine select {
+  width: 100%;
+  min-width: 0;
+  padding-inline: 9px;
+  border: 1px solid #6b533b;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--field);
+}
+#gemini-key { min-height: 37px; }
+.engine select { min-height: 31px; }
 #connect-gemini { justify-self: start; }
 #live-dialog .wizard-nav{flex-wrap:wrap}
 #live-speaker { font: 700 clamp(23px,5vh,45px)/1.04 var(--serif); }
