@@ -408,7 +408,7 @@ if (renderer) {
     if (document.hidden || renderer.domElement.hidden || !mount.clientWidth) return;
     const t = now/1000;
     // La charla mantiene los movimientos rápidos. La espera se dibuja a 30 fps.
-    if (!stage.speaking && t-lastFrame < 1/30) return;
+    if (!stage.speaking && !stage.asideSpeaking && t-lastFrame < 1/30) return;
     const gazeBlend = reduce.matches ? 1 : 1-Math.exp(-Math.min(t-lastFrame,.12)*8);
     lastFrame = t;
     if (currentVenue !== stage.venue) {
@@ -443,18 +443,19 @@ if (renderer) {
     stage.seats.forEach((id,i)=>{
       const {body,head,jaw,eyes,mouth,lowerLip,arms,ch} = models[id];
       const active = stage.active === i;
-      const talking = active && stage.speaking;
+      const aside = stage.aside === i;
+      const talking = (active && stage.speaking) || (aside && stage.asideSpeaking);
       const idle = reduce.matches ? 0 : Math.sin(t*1.8+i*1.2);
       const emphasis = active ? Math.max(0,1-(t-accentTime)*3) : 0;
       const gesture = talking && !reduce.matches ? (.45+.55*Math.sin(t*4.6)) : 0;
       body.position.y = 1.22+.019*idle;
       body.rotation.x = active ? -.065 : .015*idle;
-      const target = active ? stage.lookAt : stage.active;
+      const target = active ? (stage.aside >= 0 ? stage.aside : stage.lookAt) : aside ? stage.active : stage.aside >= 0 ? stage.aside : stage.active;
       const gaze = target < 0 ? .04*idle : T.MathUtils.clamp((seatPositions[target]-seatPositions[i])*.17,-.63,.63);
       head.rotation.y = T.MathUtils.lerp(head.rotation.y,gaze-body.parent.rotation.y,gazeBlend);
       head.rotation.x = .035*idle + (reduce.matches ? 0 : .09*gesture-.11*emphasis);
       head.rotation.z = gesture*(ch.type === 'De cero' ? .13 : .05);
-      const level = talking ? stage.voiceLevel() : null;
+      const level = talking && !aside ? stage.voiceLevel() : null;
       const open = talking ? .026 + (level ?? Math.abs(Math.sin(t*22)))*.061 : .019;
       jaw.position.y = -.145 - (open-.019)*.45;
       mouth.scale.y = open;

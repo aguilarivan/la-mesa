@@ -125,7 +125,7 @@ test('un insulto directo cierra la mesa', async ({ page }) => {
   await page.getByRole('button', { name: 'Practicar por texto' }).click();
   await question(page);
   await answer(page, 'Sos un idiota.');
-  await page.getByRole('button', { name: 'Ver resultado' }).click();
+  await expect(page.locator('#verdict')).toBeVisible();
   await expect(page.locator('#failure-reason')).toHaveText('El oral se cerró por un insulto directo.');
   await page.getByRole('button', { name: 'Reintentar' }).click();
   expect(await question(page)).toContain('Memoria de trabajo');

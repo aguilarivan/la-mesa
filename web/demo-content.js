@@ -34,3 +34,17 @@ export const demoAudioFiles = [
   ...demoLines.map((_,i)=>'demo-'+i),
   ...voiceSamples.map((_,i)=>'rival-'+i)
 ];
+
+
+// Comentarios propios de cada rival, entre intervenciones del profe que lleva el oral.
+export const sideRemarks = [
+  'A ver si va al punto.',
+  'Tranqui, tenemos tiempo.',
+  'Eso quiero verlo en un caso.',
+  'Uy, esa me costaría.',
+  'Que no falte la definición.',
+  'Esa tiene una trampita.',
+  'Che, esa la quiero escuchar.',
+  'Anoto eso para mi planeta.',
+  'Esta parte me la perdí en el circo.'
+];

@@ -1,4 +1,11 @@
-const directInsult = /^(?:(?:profe(?:sor(?:a)?)?|doctora?|vos)\s+)*(?:(?:sos|eres|usted es)\s+(?:un[ao]?\s+)?(?:pelotud[oa]|bolud[oa]|forr[oa]|imbecil|idiota|estupid[oa]|hij[oa] de puta)\b|(?:anda(?:te)?|vete|vayase) a la mierda\b|(?:profe(?:sor(?:a)?)?|viej[oa]) de mierda\b|(?:la concha de tu madre|andate a cagar)\b)/;
+const insult = '(?:pelotud[oa]|bolud[oa]|forr[oa]|imbecil|idiota|estupid[oa]|tarad[oa]|mogolic[oa]|gil(?:a|es)?|hij[oa] de(?: la| mil| re mil)? puta|vie[jg][oa] de mierda|profe(?:sor(?:a)?)? de mierda)';
+const directInsult = new RegExp(
+  '^(?:(?:ah|ay|eh|bueno|pero|che|dale|profe(?:sor(?:a)?)?|doctora?|vos|usted)\\s+)*' +
+  '(?:(?:sos|eres|usted es) (?:un[ao]? )?(?:(?:re|alta?|tremend[oa]|terrible|flor de|viej[oa]) )*'+insult+'\\b' +
+  '|(?:anda(?:te)?|vete|vayase) (?:a la mierda|a cagar|a la puta que te pario|a la concha de tu madre)\\b' +
+  '|(?:la concha de tu madre|chupame (?:un huevo|la pija)|cerra el orto|callate la boca)\\b' +
+  '|(?:que )?'+insult+'(?:\\s+(?:profe|doctora?))?$)',
+);
 const uncertain = /^(?:(?:eh|mmm+|bueno|perdon|profe)\s+)*(?:(?:no se(?: la respuesta)?|ni idea|me trabe|me bloquee|me quede en blanco|estoy trabad[oa]|no me sale|no me acuerdo|paso|pasemos)(?:\s+(?:profe|perdon|nada|no se|me trabe|me quede en blanco))*)$/;
 
 function normalize(text) {
@@ -14,16 +21,33 @@ export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {
     if (name && (clause.startsWith(name+',') || clause.startsWith(name+' '))) {
       clause = clause.slice(name.length).replace(/^,?\s+/, '');
     }
-    if (directInsult.test(clause.replace(/[,¿¡:\s]+/g,' ').trim())) return 'insult';
+    const spoken = clause.replace(/[,¿¡:\s]+/g,' ').trim();
+    if (directInsult.test(spoken)) return 'insult';
+    if (name && spoken.endsWith(' '+name) &&
+        directInsult.test(spoken.slice(0,-name.length).trim())) return 'insult';
   }
   const plain = clean.replace(/[^a-z\s]+/g,' ').replace(/\s+/g,' ').trim();
   return uncertain.test(plain) ? 'stuck' : 'answer';
 }
 
+export const vegaRebuke = '¿Cómo que creés? Estás en un examen final, flaco. Decime qué es y por qué.';
+
+export function hedgesAnswer(value) {
+  const clean = normalize(value).replace(/[,¿¡:\s]+/g,' ').trim();
+  return /^(?:(?:eh|mmm+|bueno|y|yo) )*(?:creo que|me parece que|supongo que|diria que|capaz que)\b/.test(clean);
+}
+
+export function answerPressure(kind,hesitant,strict) {
+  if (kind === 'stuck') return strict ? 44 : 36;
+  if (hesitant) return strict ? 26 : 8;
+  return 0;
+}
+
+export const correctionPressure = {incorrecta:22,incompleta:10,correcta:-12};
 export const stuckLimit = 2;
 
 export const closingLines = [
-  {stuck:'Dejá nomás. Hoy no aprobás. Volvé cuando puedas explicar el tema con tus palabras.',insult:'Hasta acá llegamos. Así no te voy a tomar el examen.'},
+  {stuck:'Dejá nomás. Hoy no aprobás. Volvé cuando puedas explicar el tema con tus palabras.',insult:'Qué desubicado. Acá no se permiten faltas de respeto. Desaprobado.'},
   {stuck:'Por hoy lo dejamos acá. Repasá el tema y volvé a intentarlo con calma.',insult:'Voy a cerrar el oral. Podemos equivocarnos, pero hay que hablar con respeto.'},
   {stuck:'Cerramos por hoy. La próxima arrancá con un caso concreto y explicame qué harías.',insult:'Corto el examen acá. Para seguir, necesitamos mantener el respeto.'},
   {stuck:'Dejémoslo acá. La próxima empezá con el ejemplo más simple que se te ocurra.',insult:'Así no puedo seguir preguntándote. Cerramos el examen.'},

@@ -18,4 +18,4 @@ Las vistas del selector de escenarios usan `web/escenarios.webp`, creado con la 
 
 ## Voces de demostración
 
-Los clips MP3 de `web/audio/` se sintetizaron localmente con [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) mediante [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). Los textos están en `web/demo-content.js` y `web/exam-outcome.js`. Las muestras combinan las tres voces en español de Kokoro con ajustes de tono y ritmo, y un filtro corto para Zeta. Los modelos y sus dependencias no forman parte de la app; durante la demo se reproducen solo los MP3.
+Los clips MP3 de `web/audio/` se sintetizaron localmente con [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) mediante [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx). Los textos están en `web/demo-content.js` y `web/exam-outcome.js`, incluidos los comentarios entre profes y el llamado de atención de Vega. Las muestras combinan las tres voces en español de Kokoro con ajustes de tono y ritmo, y un filtro corto para Zeta. Los modelos y sus dependencias no forman parte de la app; durante la demo se reproducen solo los MP3.

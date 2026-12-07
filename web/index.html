@@ -31,6 +31,11 @@
     <section class="scene" id="scene" aria-label="Vista de la mesa de examen">
       <div class="scene-art" id="scene-art"></div>
       <div class="scene-top"><span><b></b> <span id="scene-status">SALA DE EXAMEN</span></span><span id="round-label">VISTA DESDE TU SILLA</span></div>
+      <div id="table-pressure" class="table-pressure" hidden>
+        <label for="pressure-meter">Tensión de la mesa</label>
+        <meter id="pressure-meter" min="0" max="100" low="35" high="72" optimum="0" value="0"></meter>
+        <span id="pressure-value" aria-hidden="true">0%</span>
+      </div>
       <div class="cast" id="cast"></div>
       <div class="scene-caption" id="scene-caption">Tu lugar está del otro lado de la mesa.</div>
       <div class="verdict" id="verdict" hidden><h2 id="failure-title">Desaprobado</h2></div>
@@ -132,6 +137,8 @@
         <p id="live-answer-text"></p>
       </div>
       <audio id="live-audio" autoplay></audio>
+      <p id="live-rebuke" class="live-rebuke" hidden></p>
+      <p id="live-aside" class="live-aside" hidden><strong id="live-aside-speaker"></strong> <span id="live-aside-line"></span></p>
       <div id="mic-meter" class="mic-meter" data-state="waiting">
         <span class="mic-meter-bars" aria-hidden="true">
           <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>

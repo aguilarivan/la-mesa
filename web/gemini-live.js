@@ -9,13 +9,14 @@ function appendTranscript(previous,chunk) {
 
 /** Voz a voz nativa. El servidor solo entrega un token de una sesión. */
 export class GeminiLiveCall {
-  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState}) {
+  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim}) {
     this.audio = audio;
     this.onState = onState;
     this.onCaption = onCaption;
     this.onLine = onLine;
     this.onError = onError;
     this.onFeedbackState = onFeedbackState;
+    this.onInterim = onInterim;
     this.muted = false;
     this.playing = new Set();
     this.playAt = 0;
@@ -25,10 +26,11 @@ export class GeminiLiveCall {
     return Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
   }
 
-  async connect(payload,deviceId) {
+  async connect(payload,deviceId,guidance = '') {
     this.closeSocket();
     const controller = new AbortController();
     this.controller = controller;
+    this.guidance = guidance;
     try {
       if (!this.context) this.openAudio();
       this.resumeAudio().catch(()=>{
@@ -117,7 +119,7 @@ export class GeminiLiveCall {
       this.mic.port.postMessage(!this.muted);
       this.onState('El profe está preparando la primera pregunta.',false);
       this.turnPending = this.send({realtimeInput:{
-        text:'Empezá ahora. Si ya hubo intercambio, seguí desde la última respuesta. Hacé una sola pregunta.'
+        text:['Empezá ahora. Si ya hubo intercambio, seguí desde la última respuesta. Hacé una sola pregunta.',this.guidance].filter(Boolean).join(' ')
       }});
       return;
     }
@@ -133,6 +135,8 @@ export class GeminiLiveCall {
     if (!content) return;
     if (content.interimInputTranscription?.text) {
       this.turnPending = true;
+      this.onInterim?.(content.interimInputTranscription.text);
+      if (!this.ready) return;
       this.onState('Te está escuchando…',this.playing.size > 0);
     }
     if (content.inputTranscription) {

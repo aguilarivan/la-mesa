@@ -34,7 +34,7 @@ Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, ele
 
 **Ver demo**, en el paso de los apuntes, reproduce una escena guionada sobre el ciclo del agua con voces incluidas. **Usar ejemplo** carga los apuntes de ese mismo tema para que lo practiques. Al elegir rivales, **Escuchar voz** reproduce una muestra de cada personaje.
 
-Un insulto dirigido al examinador o dos intentos seguidos sin respuesta cierran el oral. La primera traba da lugar a otra oportunidad. La mesa distingue frases explícitas como «no sé» de una respuesta que sigue desarrollando el tema.
+Un insulto dirigido al examinador llena la barra de tensión y cierra el oral de inmediato. Las trabas y las respuestas inseguras también suben la tensión, especialmente con Vega. En el oral por texto, la evaluación de cada respuesta también mueve la barra. Dos intentos seguidos sin respuesta cierran el oral. La primera traba da lugar a otra oportunidad. La mesa distingue frases explícitas como «no sé» de una respuesta que sigue desarrollando el tema.
 
 En cada turno, el personaje dice en voz alta su explicación, su reacción a tu respuesta anterior y su pregunta. La voz arranca con la primera frase mientras se genera el resto. Podés silenciarlo con **♪ Voz activada** y volver a escucharlo con **♪ Escuchar de nuevo**. Para responder, escribí o tocá **Hablar**: la grabación termina sola cuando hacés una pausa, o cuando tocás **Terminar de hablar**. La transcripción aparece en el cuadro para que la revises antes de tocar **Responder**. Cada corrección trae, plegado, **Según tus apuntes**: el fragmento del que sale.
 

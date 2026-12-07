@@ -199,3 +199,78 @@ test('muestra la señal del micrófono y baja las barras al silenciarlo', async 
   await page.getByRole('button',{name:'Terminar',exact:true}).click();
   await expect(meter).toBeHidden();
 });
+
+
+test('Vega marca un «creo» y una falta de respeto cierra la voz al instante', async ({ page }) => {
+  await answerRequest(page, '/ai/status', route => route.fulfill({ json: { defaultProfile: 'demo', profiles: [], geminiLive: { available: true } } }));
+  await answerRequest(page, '/ai/live/gemini', route => route.fulfill({ json: { token: 'auth_tokens/ficticio', setup: { model: 'models/gemini-4-live' } } }));
+  let session;
+  const opening = [];
+  await page.routeWebSocket(url => url.hostname === 'generativelanguage.googleapis.com', route => {
+    session = route;
+    route.onMessage(raw => {
+      const message = JSON.parse(raw);
+      if (message.setup) route.send(JSON.stringify({ setupComplete: {} }));
+      if (message.realtimeInput?.text) opening.push(message.realtimeInput.text);
+    });
+  });
+  await prepare(page);
+  await page.getByRole('button', { name: 'Voz en vivo', exact: true }).click();
+  await page.getByRole('button', { name: 'Iniciar llamada' }).click();
+  await expect.poll(() => opening[0] || '').toContain('«creo que»');
+  const send = serverContent => session.send(JSON.stringify({ serverContent }));
+
+  send({ inputTranscription: { text: 'Creo que es una memoria limitada.' } });
+  await expect(page.locator('#live-rebuke')).toContainText('¿Cómo que creés?');
+  await expect(page.locator('#pressure-value')).toHaveText('26%');
+
+  send({ inputTranscription: { text: 'El personaje dijo «sos una idiota».' } });
+  await expect(page.locator('#live-answer-text')).toContainText('El personaje dijo');
+  await expect(page.locator('#verdict')).toBeHidden();
+
+  send({ interimInputTranscription: { text: 'Ah, pero sos una hija de puta' } });
+  send({ interimInputTranscription: { text: 'Ah, pero sos una hija de puta, Vega' } });
+  await expect(page.locator('#verdict')).toBeVisible();
+  await expect(page.locator('#pressure-value')).toHaveText('100%');
+  await expect(page.locator('#failure-line')).toContainText('Qué desubicado');
+});
+
+test('en una mesa de tres los otros dos profes intervienen por turnos', async ({ page }) => {
+  await answerRequest(page, '/ai/status', route => route.fulfill({ json: { defaultProfile: 'demo', profiles: [], geminiLive: { available: true } } }));
+  await answerRequest(page, '/ai/live/gemini', route => route.fulfill({ json: { token: 'auth_tokens/ficticio', setup: { model: 'models/gemini-4-live' } } }));
+  let session;
+  const opening = [];
+  const sideClips = [];
+  page.on('response', response => {
+    if (/\/audio\/aside-\d\.mp3$/.test(response.url())) sideClips.push({url: response.url(), status: response.status()});
+  });
+  await page.routeWebSocket(url => url.hostname === 'generativelanguage.googleapis.com', route => {
+    session = route;
+    route.onMessage(raw => {
+      const message = JSON.parse(raw);
+      if (message.setup) route.send(JSON.stringify({ setupComplete: {} }));
+      if (message.realtimeInput?.text) opening.push(message.realtimeInput.text);
+    });
+  });
+  await prepare(page, { rivals: [0, 1, 6] });
+  await page.getByRole('button', { name: 'Voz en vivo', exact: true }).click();
+  await page.getByRole('button', { name: 'Iniciar llamada' }).click();
+  await expect.poll(() => opening.length).toBe(1);
+  const send = serverContent => session.send(JSON.stringify({ serverContent }));
+  const pcm = Buffer.alloc(24000).toString('base64');
+  const questionTurn = text => send({
+    modelTurn: { parts: [{ inlineData: { mimeType: 'audio/pcm;rate=24000', data: pcm } }] },
+    outputTranscription: { text }, generationComplete: true, turnComplete: true,
+  });
+  questionTurn('Primera pregunta');
+  await expect(page.locator('#live-aside-speaker')).toHaveText('Prof. Molina');
+  await expect.poll(() => sideClips.some(clip => clip.url.endsWith('aside-1.mp3') && clip.status < 300)).toBe(true);
+  await expect(page.locator('#live-aside')).toBeHidden();
+
+  questionTurn('Segunda pregunta');
+  await expect(page.locator('#live-caption')).toHaveText('Segunda pregunta');
+  await expect(page.locator('#live-status')).toHaveText('Te toca. Podés hablar.');
+  questionTurn('Tercera pregunta');
+  await expect(page.locator('#live-aside-speaker')).toHaveText('Tobi');
+  await expect.poll(() => sideClips.some(clip => clip.url.endsWith('aside-6.mp3') && clip.status < 300)).toBe(true);
+});

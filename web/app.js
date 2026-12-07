@@ -3,12 +3,14 @@ import { LiveCall } from './live-call.js';
 import { GeminiLiveCall } from './gemini-live.js';
 import { venues } from './venues.js';
 import { Recorder, SpeechPlayer } from './voice.js';
-import { example, demoCast, demoLines } from './demo-content.js';
-import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
+import { example, demoCast, demoLines, sideRemarks } from './demo-content.js';
+import { classifyAnswer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
 
-export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
+export const stage = { seats:[], venue:0, active:-1, lookAt:-1, aside:-1, asideSpeaking:false, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false;
 let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false, micMeterTimer;
+let asideTurn = 0, asideTimer, queuedAside, queuedRebuke = false, tension = 0;
+const asideAudio = new Audio();
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
@@ -238,6 +240,7 @@ function renderCast() {
     const id = stage.seats[i];
     const card = node('div');
     card.classList.toggle('active',i === stage.active);
+    card.classList.toggle('aside',i === stage.aside);
     card.classList.toggle('empty-seat',id === undefined);
     if (id === undefined) card.append(node('small','Silla libre'));
     else card.append(node('strong',roster[id].name),node('small',roster[id].type));
@@ -408,13 +411,17 @@ function renderVenues() {
 }
 function show(name,title,subtitle,status) {
   examLaunchVersion++;
-  if (name !== 'live') clearTimeout(micMeterTimer);
+  if (name !== 'live') {
+    clearTimeout(micMeterTimer);
+    stopAside();
+  }
   for (const id of ['demo','exam','live','failure','results']) {
     $(id).hidden = id !== name;
     $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && (name === 'live' || name === 'demo')) || (id === 'results' && name === 'failure'));
   }
   $('step-setup').classList.toggle('current',name==='setup');
   $('layout').dataset.stage = name;
+  $('table-pressure').hidden = !['live','exam','failure'].includes(name);
   delete $('layout').dataset.verdict;
   if (name !== 'failure') $('verdict').hidden = true;
   $('setup-steps').hidden = name !== 'setup';
@@ -723,24 +730,39 @@ function stopMic() {
   session?.abort();
   resetMicButton();
 }
+function changePressure(amount) {
+  tension = Math.min(100,Math.max(0,tension+amount));
+  $('pressure-meter').value = tension;
+  $('pressure-value').textContent = tension+'%';
+  $('table-pressure').dataset.level = tension >= 72 ? 'high' : tension >= 35 ? 'mid' : 'low';
+}
 function resetOutcome() {
   clearTimeout(verdictTimer);
   consecutiveStalls = 0;
   examFailure = null;
+  changePressure(-100);
 }
-function recordAttempt(value,passed=false) {
+function recordAttempt(value,passed=false,live=false) {
   const id = stage.seats[stage.active];
-  const kind = classifyAnswer(value,{passed,examiner:roster[id]?.name});
+  const examiner = roster[id];
+  const strict = examiner?.id === 'vega';
+  const kind = classifyAnswer(value,{passed,examiner:examiner?.name});
+  const hesitant = kind === 'answer' && hedgesAnswer(value);
   consecutiveStalls = kind === 'stuck' ? consecutiveStalls+1 : 0;
+  if (kind !== 'insult') {
+    changePressure(live && kind === 'answer' && !hesitant ? -7 : answerPressure(kind,hesitant,strict));
+  }
   return {
+    kind,
+    vegaHesitation:strict && hesitant,
     firstStall:kind === 'stuck' && consecutiveStalls === 1,
-    failure:kind === 'insult' ? 'insult' : consecutiveStalls >= stuckLimit ? 'stuck' : null
+    failure:kind === 'insult' ? 'insult' : consecutiveStalls >= stuckLimit ? 'stuck' : tension === 100 ? 'pressure' : null
   };
 }
-function revealFailure() {
+function revealFailure(keepAudio = false) {
   if (!examFailure || !$('verdict').hidden) return;
   clearTimeout(verdictTimer);
-  stopClip();
+  if (!keepAudio) stopClip();
   $('layout').dataset.verdict = 'revealed';
   $('verdict').hidden = false;
   $('failure-reason').hidden = false;
@@ -752,7 +774,12 @@ function revealFailure() {
 function closeExam(reason,examMode) {
   const id = stage.seats[stage.active];
   const ch = roster[id];
-  const cause = reason === 'insult' ? 'El oral se cerró por un insulto directo.' : 'Quedaste sin responder dos veces seguidas.';
+  const cause = {
+    insult:'El oral se cerró por un insulto directo.',
+    stuck:'Quedaste sin responder dos veces seguidas.',
+    pressure:'La tensión de la mesa llegó al límite.'
+  }[reason];
+  changePressure(100);
   examFailure = {mode:examMode,cause};
   stopMic();
   stopSpeech();
@@ -765,7 +792,8 @@ function closeExam(reason,examMode) {
   $('round-label').textContent = ch.name;
   $('scene-caption').textContent = ch.name+' cierra la mesa.';
   $('failure-speaker').textContent = ch.name;
-  $('failure-line').textContent = closingLines[id][reason];
+  const line = reason === 'insult' ? 'insult' : 'stuck';
+  $('failure-line').textContent = closingLines[id][line];
   $('failure-reason').textContent = cause;
   $('failure-title').tabIndex = -1;
   $('verdict').hidden = true;
@@ -776,6 +804,11 @@ function closeExam(reason,examMode) {
     stage.speaking = true;
     stage.beat++;
   };
+  if (reason !== 'stuck') {
+    revealFailure(true);
+    if (voice) loadClip('close-'+id+'-'+line,began,stopClip,stopClip);
+    return;
+  }
   verdictTimer = setTimeout(revealFailure,7500);
   if (voice) loadClip('close-'+id+'-'+reason,began,revealFailure,revealFailure);
   else {
@@ -784,7 +817,7 @@ function closeExam(reason,examMode) {
   }
   $('title').focus({preventScroll:true});
 }
-$('skip-verdict').onclick = revealFailure;
+$('skip-verdict').onclick = ()=>revealFailure();
 $('failure-review').onclick = ()=>{
   const failure = examFailure;
   if (!failure) return;
@@ -1092,8 +1125,8 @@ async function submit(passed) {
   if (attempt.failure) {
     const insult = attempt.failure === 'insult';
     answers.push({value,matches,usedHint:Boolean(item.hintShown),sources:[],
-      feedback:insult ? 'Se cerró la mesa por un insulto directo.' : 'Segunda pregunta seguida sin respuesta.',
-      evaluation:{verdict:insult ? 'incorrecta' : 'sin respuesta',missing:'',by:'reglas'}});
+      feedback:insult ? 'Se cerró la mesa por un insulto directo.' : attempt.failure === 'pressure' ? 'La tensión de la mesa llegó al límite.' : 'Segunda pregunta seguida sin respuesta.',
+      evaluation:{verdict:value ? 'incorrecta' : 'sin respuesta',missing:'',by:'reglas'}});
     turn++;
     closeExam(attempt.failure,'text');
     return;
@@ -1105,16 +1138,22 @@ async function submit(passed) {
   try {
     const outcome = willFollow || value ? await requestTurn(item,willFollow ? 'repregunta' : 'devolución',value) : null;
     const evaluation = evaluate(item,value,matches,outcome);
-    const feedback = value ? outcome?.feedback || localFeedback(item,evaluation) : '';
+    const evaluatedFeedback = value ? outcome?.feedback || localFeedback(item,evaluation) : '';
+    const feedback = [attempt.vegaHesitation && !willFollow ? vegaRebuke : '',evaluatedFeedback].filter(Boolean).join(' ');
     answers.push({value,matches,feedback,evaluation,usedHint:Boolean(item.hintShown),sources:outcome?.sources || []});
     turn++;
+    if (attempt.kind === 'answer') changePressure(correctionPressure[evaluation.verdict] ?? 0);
+    if (tension === 100) {
+      closeExam('pressure','text');
+      return;
+    }
     // La primera traba da otra oportunidad: lo dice quien pregunta después.
     if (attempt.firstStall && next) next.stall = 'Tomate un momento. Probá explicar algo básico antes de pasar otra vez.';
     if (willFollow) {
       next.question = outcome?.question || localFollowUp(item,value,matches);
       next.hint = outcome?.hint || '';
       // En el modo Rendir, la devolución espera al final.
-      next.reaction = [mode === 'rendir' ? '' : feedback,next.stall].filter(Boolean).join(' ');
+      next.reaction = [attempt.vegaHesitation ? vegaRebuke : '',mode === 'rendir' ? '' : feedback,next.stall].filter(Boolean).join(' ');
       next.assessment = mode === 'rendir' || !value ? null : evaluation;
       openTurn();
     } else showCorrection = mode !== 'rendir' && Boolean(value);
@@ -1292,13 +1331,82 @@ function updateMicMeter() {
   micBars.forEach((bar,i)=>bar.classList.toggle('lit',i<active));
   micMeterTimer = setTimeout(updateMicMeter,75);
 }
+function stopAside() {
+  queuedAside = undefined;
+  clearTimeout(asideTimer);
+  asideAudio.onplaying = asideAudio.onended = asideAudio.onerror = null;
+  asideAudio.pause();
+  stage.asideSpeaking = false;
+  if (stage.aside !== -1) {
+    stage.aside = -1;
+    renderCast();
+  }
+  $('live-aside').hidden = true;
+}
+function showAside(slot) {
+  const id = stage.seats[slot];
+  stage.aside = slot;
+  renderCast();
+  $('live-aside-speaker').textContent = roster[id].name;
+  $('live-aside-line').textContent = '«'+sideRemarks[id]+'»';
+  $('live-aside').hidden = false;
+}
+function queueAside() {
+  const seats = stage.seats.map((_,i)=>i).filter(i=>i !== stage.active);
+  if (!seats.length || queuedAside !== undefined || stage.asideSpeaking || liveFeedbackRequested || queuedRebuke) return;
+  const turn = asideTurn++;
+  // Comentarios ocasionales. Con tres profes, los otros dos se van alternando.
+  if (turn % 2 !== 0) return;
+  queuedAside = seats[Math.floor(turn/2) % seats.length];
+  showAside(queuedAside);
+}
+function playQueuedAside() {
+  if (queuedAside === undefined || !liveCall?.feedbackReady) return;
+  const slot = queuedAside;
+  queuedAside = undefined;
+  if (!voice) {
+    asideTimer = setTimeout(stopAside,2500);
+    return;
+  }
+  asideAudio.src = '/audio/aside-'+stage.seats[slot]+'.mp3';
+  asideAudio.volume = .72;
+  asideAudio.onplaying = ()=>{
+    const id = stage.seats[slot];
+    liveHistory.push({speaker:roster[id].name,text:sideRemarks[id]});
+    stage.asideSpeaking = true;
+    stage.beat++;
+  };
+  asideAudio.onended = asideAudio.onerror = stopAside;
+  asideAudio.play().catch(stopAside);
+}
+function playQueuedRebuke() {
+  if (!queuedRebuke || !liveCall?.feedbackReady) return;
+  stopAside();
+  queuedRebuke = false;
+  if (!voice) return;
+  asideAudio.src = '/audio/vega-creo.mp3';
+  asideAudio.volume = .84;
+  asideAudio.onplaying = ()=>{
+    liveHistory.push({speaker:roster[stage.seats[stage.active]].name,text:vegaRebuke});
+    stage.aside = stage.active;
+    stage.asideSpeaking = true;
+    stage.beat++;
+  };
+  asideAudio.onended = asideAudio.onerror = stopAside;
+  asideAudio.play().catch(stopAside);
+}
 function updateLiveFeedback() {
+  playQueuedRebuke();
+  playQueuedAside();
   $('live-feedback').disabled = !liveCall?.feedbackReady || liveFeedbackRequested || !liveHistory.some(line=>line.speaker === 'Vos');
 }
 function liveState(text,speaking = false) {
   $('live-status').textContent = text;
   $('live').dataset.speaking = speaking;
-  if (speaking && !stage.speaking) stage.beat++;
+  if (speaking && !stage.speaking) {
+    stage.beat++;
+    queueAside();
+  }
   stage.speaking = speaking;
 }
 function rememberLiveCaption() {
@@ -1323,10 +1431,12 @@ async function showLiveInputs(call) {
 function switchLive(slot) {
   if (!liveCall) return;
   rememberLiveCaption();
+  stopAside();
   const id = stage.seats[slot];
   const ch = roster[id];
   stage.active = slot;
-  liveFeedbackRequested = awaitingLiveFeedback = false;
+  liveFeedbackRequested = awaitingLiveFeedback = queuedRebuke = false;
+  $('live-rebuke').hidden = true;
   renderCast();
   $('live-speaker').textContent = ch.name;
   $('scene-caption').textContent = ch.name + ' tiene la palabra.';
@@ -1345,7 +1455,9 @@ function switchLive(slot) {
   const history = liveHistory.slice(-16).map(({speaker,text,partial})=>({
     speaker,text:partial ? '(Intervención parcial) '+text : text
   }));
-  liveCall.connect({character:id,mode,notes:liveNotes,history},$('live-input').value);
+  const guidance = roster[id].id === 'vega' ?
+    'Durante todo el oral, si el estudiante empieza con «creo que», «supongo» o «me parece», señalá esa inseguridad de inmediato con una reacción como «¿Cómo que creés? Estás en un examen final.», y pedile que defina y justifique ese mismo concepto. Conservá el voseo y el tono incisivo.' : '';
+  liveCall.connect({character:id,mode,notes:liveNotes,history},$('live-input').value,guidance);
 }
 function selectedLiveMaterial() {
   return $('focus').value ? focusPool().map(source=>source.quote).join('\n') : $('material').value.trim();
@@ -1436,6 +1548,8 @@ $('connect-live').onclick = ()=>{
   stopSpeech();
   liveNotes = selectedLiveMaterial().slice(0,48000);
   liveHistory = [];
+  asideTurn = 0;
+  let interimInsults = 0;
   liveCaptionBuffer = '';
   $('live-answer-preview').hidden = true;
   $('live-answer-text').textContent = '';
@@ -1446,11 +1560,23 @@ $('connect-live').onclick = ()=>{
   const Call = gemini ? GeminiLiveCall : LiveCall;
   liveCall = new Call($('live-audio'),{
     onState:(text,speaking,blocked)=>{
+      if (text.startsWith('Te está escuchando')) stopAside();
       if (blocked) $('enable-audio').hidden = false;
       liveState(text,speaking);
       updateLiveFeedback();
     },
     onFeedbackState:updateLiveFeedback,
+    onInterim:text=>{
+      const examiner = roster[stage.seats[stage.active]]?.name;
+      if (classifyAnswer(text,{examiner}) !== 'insult') {
+        interimInsults = 0;
+        return;
+      }
+      // Dos lecturas parciales coincidentes evitan cerrar por una palabra corregida por el transcriptor.
+      if (++interimInsults < 2) return;
+      liveHistory.push({speaker:'Vos',text,partial:true});
+      closeExam('insult','live');
+    },
     onCaption:text=>{
       if (!text) rememberLiveCaption();
       liveCaptionBuffer = text;
@@ -1460,6 +1586,7 @@ $('connect-live').onclick = ()=>{
       if (role === 'teacher') liveCaptionBuffer = '';
       if (!text?.trim()) return;
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
+      if (role === 'teacher' && queuedRebuke && /como que cre|examen final|sin (?:el )?creo/.test(text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,''))) queuedRebuke = false;
       const feedback = role === 'teacher' && awaitingLiveFeedback;
       liveHistory.push({speaker,text,partial,feedback});
       if (feedback) {
@@ -1467,14 +1594,23 @@ $('connect-live').onclick = ()=>{
         if (partial) liveFeedbackRequested = false;
       }
       if (role === 'student') {
+        if (stage.asideSpeaking) stopAside();
+        interimInsults = 0;
         $('live-answer-preview').hidden = false;
         $('live-answer-text').textContent = text;
-        const attempt = recordAttempt(text);
+        const attempt = recordAttempt(text,false,true);
+        $('live-rebuke').hidden = !attempt.vegaHesitation;
+        if (attempt.vegaHesitation) {
+          stopAside();
+          queuedRebuke = true;
+          $('live-rebuke').textContent = vegaRebuke;
+        }
         if (attempt.failure) closeExam(attempt.failure,'live');
       }
       updateLiveFeedback();
     },
     onError:(message,errorName)=>{
+      stopAside();
       rememberLiveCaption();
       liveState(message);
       $('live-mic').disabled = true;
@@ -1495,6 +1631,8 @@ $('connect-live').onclick = ()=>{
 $('live-retry').onclick = ()=>switchLive(stage.active);
 $('live-feedback').onclick = ()=>{
   if (liveCall?.sendText('Quiero terminar el examen. Hacé una devolución oral breve: un acierto, un punto para mejorar y qué repasar de los apuntes. No hagas otra pregunta.')) {
+    stopAside();
+    queuedRebuke = false;
     liveFeedbackRequested = awaitingLiveFeedback = true;
     $('live-feedback').disabled = true;
     liveState('La mesa está preparando tu devolución.');
@@ -1574,6 +1712,7 @@ $('save-transcript').onclick = ()=>{
 $('end-live').onclick = endLive;
 window.addEventListener('pagehide',()=>{
   clearTimeout(micMeterTimer);
+  stopAside();
   liveCall?.close();
 });
 // Cada fragmento sale una sola vez: con pocos fragmentos, preguntan menos rivales.
@@ -1643,6 +1782,7 @@ $('sound').onclick = ()=>{
   $('live-audio').muted = !voice;
   liveCall?.setOutputMuted?.(!voice);
   clip.muted = !voice;
+  if (!voice && stage.asideSpeaking) stopAside();
   if (savedSetup || !$('failure').hidden) return;
   if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('results').hidden) && !busy) speak();
 };
