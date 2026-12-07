@@ -359,6 +359,7 @@ test('podés pedirle su opinión a otro profe por voz y la pregunta vuelve a qui
 for (const scenario of [
   { answer: 'Ah, vieja puta.' },
   { answer: 'Hacé lo que quieras, conchuda.' },
+  { answer: 'Hacé lo que quieras con Shuda.' },
   { answer: 'Muy fina la señora.', teacher: 'Ante la falta de respeto, se termina el examen.' },
   { answer: 'Sos un parásito malnacido.', tool: true },
 ]) {

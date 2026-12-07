@@ -1,10 +1,12 @@
 const insult = '(?:pelotud[oa]|bolud[oa]|forr[oa]|imbecil|idiota|estupid[oa]|tarad[oa]|mogolic[oa]|gil(?:a|es)?|hij[oa] de(?: la| mil| re mil)? puta|conchud[oa]|viej[oa] put[oa]|vie[jg][oa] de mierda|profe(?:sor(?:a)?)? de mierda)';
+const dismissal = 'hac[ea] lo que (?:quieras|quiera)';
 const directInsult = new RegExp(
   '^(?:(?:ah|ay|eh|bueno|pero|che|dale|profe(?:sor(?:a)?)?|doctora?|vos|usted)\\s+)*' +
   '(?:(?:sos|eres|usted es) (?:un[ao]? )?(?:(?:re|alta?|tremend[oa]|terrible|flor de|viej[oa]) )*'+insult+'\\b' +
   '|(?:anda(?:te)?|vete|vayase) (?:a la mierda|a cagar|a la puta que te pario|a la concha de tu madre)\\b' +
   '|(?:la concha de tu madre|chupame (?:un huevo|la pija)|cerra el orto|callate la boca)\\b' +
-  '|(?:hac[ea] lo que (?:quieras|quiera) )?(?:que )?'+insult+'(?:\\s+(?:profe|doctora?))?$)',
+  '|'+dismissal+' con (?:chud[oa]|shud[oa])$' +
+  '|(?:'+dismissal+' )?(?:que )?'+insult+'(?:\\s+(?:profe|doctora?))?$)',
 );
 const uncertain = /^(?:(?:eh|mmm+|bueno|perdon|profe)\s+)*(?:(?:no se(?: la respuesta)?|ni idea|me trabe|me bloquee|me quede en blanco|estoy trabad[oa]|no me sale|no me acuerdo|paso|pasemos)(?:\s+(?:profe|perdon|nada|no se|me trabe|me quede en blanco))*)$/;
 
