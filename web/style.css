@@ -704,3 +704,26 @@ footer {
   .teaches-tag{display:none}
   .turn textarea{flex:1 1 auto;min-height:44px}
 }
+
+#live-dialog p,#live-dialog ol{margin:8px 0}
+.material-actions { flex-wrap: wrap; }
+#live-examiners { color: var(--gold); }
+#live-dialog ol{padding-inline-start:22px}
+#live-dialog li+li{margin-top:7px}
+#live-dialog .wizard-nav{flex-wrap:wrap}
+#live-speaker { font: 700 clamp(23px,5vh,45px)/1.04 var(--serif); }
+.live-caption {
+  padding: clamp(8px,2vh,16px);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field);
+  overflow-y: auto;
+}
+.live[data-speaking=true] .live-caption { border-color: var(--gold); }
+.live-controls { display: flex; flex-wrap: wrap; gap: 5px; }
+.live-controls button { min-height: 34px; }
+#live-mic[aria-pressed=true] { border-color: #e07a5f; color: #ffcbb8; }
+@media(max-width:760px) {
+  .live-controls { gap: 4px; }
+  .live-controls button { min-height: 31px; padding-block: 4px; }
+}

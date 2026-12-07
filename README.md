@@ -4,6 +4,19 @@ La Mesa es un simulador de examen oral para estudiantes. Elegís hasta tres riva
 
 Podés aprender, practicar o rendir: ver [Modos](#modos). Respondés escribiendo o por micrófono. Tu voz se transcribe al español, un modelo de lenguaje responde como el personaje, apoyado en los fragmentos de tus apuntes que mejor se relacionan con la pregunta, y su respuesta se escucha con su voz. Todo puede correr en tu computadora o con la API de OpenAI: ver [Perfiles de voz e IA](#perfiles-de-voz-e-ia).
 
+## Oral con voz en vivo
+
+**Gemini Live** es la opción más simple si no tenés saldo en la API de OpenAI. La Mesa transmite el micrófono continuamente, el profe responde con su propia voz y podés interrumpirlo. La sesión puede preguntar y repreguntar sobre tus apuntes, cambiar de profe y darte una devolución oral.
+
+1. Creá una clave en [Google AI Studio](https://aistudio.google.com/api-keys) en un proyecto con nivel gratuito. [Gemini 4 Live tiene cuota gratuita](https://aistudio.google.com/docs/pricing#gemini-4-live), sujeta a los [límites de tu proyecto](https://aistudio.google.com/docs/rate-limits).
+2. Ejecutá `npm run configurar-voz -- gemini` y pegá la clave cuando la terminal te la pida. Se guarda en `.env`. Con la app abierta podés tocar **Volver a comprobar**.
+3. En La Mesa, pegá tu resumen o tocá **Usar ejemplo**, usá **Oral rápido** para sentarte directamente frente a Vega, Molina y Tobi. Si querés armar tu mesa, elegí de uno a tres profes y el escenario, y tocá **Voz en vivo**. Elegí **Gemini Live** y tocá **Iniciar llamada**. Autorizá el micrófono. Los audífonos ayudan a evitar que el micrófono vuelva a captar al profe.
+4. Contestá cuando quieras o interrumpí hablando. Tocá el nombre de otro profe para pasarle la palabra con el contexto de la charla. Usá **Pedir devolución** al terminar y luego **Terminar** para ver la transcripción.
+
+Gemini recibe el material seleccionado y el audio. Google puede usar los datos del nivel gratuito para mejorar sus productos. Probalo con el ejemplo o con un resumen sin datos personales. Cada conexión de Gemini dura hasta ocho minutos y se puede reconectar conservando el contexto reciente. [Condiciones de Gemini](https://aistudio.google.com/docs/terms).
+
+Si tenés saldo en [OpenAI API Platform](https://platform.openai.com/settings/organization/billing/overview), podés elegir **OpenAI Realtime** con `npm run configurar-voz`. El saldo de uso de Codex con sesión de ChatGPT se administra por separado del saldo de API. [Créditos de API de OpenAI](https://help.openai.com/en/articles/20001626-api-credits-benefit-for-eligible-chatgpt-subscriptions).
+
 ## Probalo en tu computadora
 
 Necesitás Node.js 22.15 o posterior y un navegador con WebGL para ver la mesa animada. Para importar PDFs con texto seleccionable, instalá `pdftotext` de Poppler. También podés cargar TXT o Markdown o pegar tus apuntes.
@@ -15,7 +28,7 @@ npm ci
 npm start
 ```
 
-`npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa arranca en **Demo sin IA**. Para activar **Nube (OpenAI)** y **Voz en vivo**, ejecutá `npm run configurar-voz`. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
+`npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa arranca en **Demo sin IA**. Podés activar **Voz en vivo** con Gemini o con OpenAI. Para activar también **Nube (OpenAI)** en el examen por texto, ejecutá `npm run configurar-voz`. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
 
 Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario y un modo. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil. Tocá **Practicar por texto** para empezar.
 
@@ -119,7 +132,7 @@ navegador ──► API en NestJS (127.0.0.1:4173) ──┬──► OpenAI, Ol
 ```
 
 - `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje: cómo pregunta, enseña y evalúa, y su voz para cada proveedor.
-- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live` y `/pdf`.
+- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live`, `/ai/live/gemini` y `/pdf`.
 - `ai-service/`: un servicio en Python con FastAPI para Whisper (faster-whisper), Piper, Edge TTS y la búsqueda en los apuntes con LangChain.
 - `scripts/`: el arranque de `npm start`, los comandos `npm run ai…` y el asistente de la clave.
 - `e2e/`: los recorridos en el navegador, con Playwright.

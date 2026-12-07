@@ -1,12 +1,13 @@
 import { roster } from './characters.js';
 import { LiveCall } from './live-call.js';
+import { GeminiLiveCall } from './gemini-live.js';
 import { venues } from './venues.js';
 import { Recorder, SpeechPlayer } from './voice.js';
 import { example, demoCast, demoLines } from './demo-content.js';
 import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
-let liveCall, liveNotes = '', liveHistory = [];
+let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false;
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
@@ -174,13 +175,18 @@ $('profile').onchange = ()=>{
   describeProfile();
   updateMode();
 };
+function liveProviders() {
+  return [
+    { id:'gemini',label:'Gemini Live',available:status?.geminiLive?.available },
+    { id:'openai',label:'OpenAI Realtime',available:status?.live?.available }
+  ].filter(provider=>provider.available);
+}
 function updateMode() {
-  const live = status?.live?.available === true;
-  $('start-live').disabled = !live;
+  const live = liveProviders().length > 0;
+  $('start-live').classList.toggle('primary',live);
+  $('start-live').classList.toggle('secondary',!live);
   $('start').classList.toggle('primary',!live);
   $('start').classList.toggle('secondary',live);
-  $('live-availability').hidden = !live;
-  $('live-availability').textContent = 'La voz en vivo envía apuntes y audio a OpenAI.';
   const label = (currentProfile()?.label || 'Demo sin IA').toUpperCase();
   $('ai-mode').textContent = label+' · '+(aiFailed ? 'IA SIN CONEXIÓN, REPREGUNTAS LOCALES' : usesAi() ? 'IA CONECTADA AL ORAL' : 'REPREGUNTAS LOCALES');
   if (!recorder.recording && !mic) resetMicButton();
@@ -1217,8 +1223,12 @@ function prepareNotes() {
   }
   return true;
 }
+function updateLiveFeedback() {
+  $('live-feedback').disabled = !liveCall?.feedbackReady || liveFeedbackRequested || !liveHistory.some(line=>line.speaker === 'Vos');
+}
 function liveState(text,speaking = false) {
   $('live-status').textContent = text;
+  $('live').dataset.speaking = speaking;
   if (speaking && !stage.speaking) stage.beat++;
   stage.speaking = speaking;
 }
@@ -1227,11 +1237,14 @@ function switchLive(slot) {
   const id = stage.seats[slot];
   const ch = roster[id];
   stage.active = slot;
+  liveFeedbackRequested = false;
   renderCast();
   $('live-speaker').textContent = ch.name;
   $('scene-caption').textContent = ch.name + ' tiene la palabra.';
   $('live-caption').textContent = '';
   $('enable-audio').hidden = true;
+  $('live-mic').disabled = false;
+  $('live-feedback').disabled = true;
   liveState('Conectando con '+ch.name+'…');
   $('live-rivals').replaceChildren(...stage.seats.map((rival,i)=>{
     const choice = button([node('span',roster[rival].name)],roster[rival].name,i===slot,()=>switchLive(i));
@@ -1241,26 +1254,85 @@ function switchLive(slot) {
   }));
   liveCall.connect({character:id,mode,notes:liveNotes,history:liveHistory.slice(-16)});
 }
+function selectedLiveMaterial() {
+  return $('focus').value ? focusPool().map(source=>source.quote).join('\n') : $('material').value.trim();
+}
+function renderLiveDialog() {
+  $('live-examiners').textContent = stage.seats.map(id=>roster[id].name).join(' · ');
+  const providers = liveProviders();
+  const select = $('live-provider');
+  const previous = select.value;
+  select.replaceChildren(...providers.map(provider=>{
+    const option = node('option',provider.label);
+    option.value = provider.id;
+    return option;
+  }));
+  if (providers.some(provider=>provider.id === previous)) select.value = previous;
+  $('live-setup').hidden = providers.length > 0;
+  $('live-options').hidden = providers.length === 0;
+  $('connect-live').hidden = providers.length === 0;
+  $('recheck-live').hidden = providers.length > 0;
+  $('live-material-limit').hidden = selectedLiveMaterial().length <= 48000;
+  describeLiveProvider();
+}
+function describeLiveProvider() {
+  const gemini = $('live-provider').value === 'gemini';
+  $('live-disclosure').textContent = gemini ?
+    'Google recibe el material seleccionado y el audio. Si tu proyecto usa el nivel gratuito, Google puede usar esos datos para mejorar sus productos. La llamada dura hasta 8 minutos por profe.' :
+    'OpenAI recibe el material seleccionado y el audio. La llamada usa el saldo de tu cuenta de API.';
+}
+$('live-provider').onchange = describeLiveProvider;
 $('start-live').onclick = ()=>{
-  if (status?.live?.available !== true || !prepareNotes()) return;
-  if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
-    $('setup-status').textContent = 'Este navegador no admite llamadas con micrófono.';
+  if (!prepareNotes()) return;
+  $('live-dialog-status').textContent = '';
+  renderLiveDialog();
+  $('live-dialog').showModal();
+};
+$('quick-live').onclick = ()=>{
+  if (loadingMaterial || !checkNotes()) return;
+  if (!stage.seats.length) {
+    stage.seats = ['vega','molina','tobi'].map(id=>roster.findIndex(character=>character.id === id)).filter(id=>id >= 0);
+    renderRoster();
+    renderCast();
+  }
+  setStep('venue');
+  $('focus').value = '';
+  $('start-live').click();
+};
+$('recheck-live').onclick = async()=>{
+  $('recheck-live').disabled = true;
+  $('live-dialog-status').textContent = 'Comprobando la configuración…';
+  await loadStatus();
+  renderLiveDialog();
+  $('recheck-live').disabled = false;
+  $('live-dialog-status').textContent = liveProviders().length ? '' : 'La Mesa todavía no detecta una clave para voz en vivo.';
+};
+$('connect-live').onclick = ()=>{
+  const gemini = $('live-provider').value === 'gemini';
+  if (!liveProviders().some(provider=>provider.id === $('live-provider').value) || !prepareNotes()) return;
+  const supported = gemini ? GeminiLiveCall.supported() : navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection;
+  if (!supported) {
+    $('live-dialog-status').textContent = 'Abrí La Mesa en Chrome o Edge para usar el micrófono.';
     return;
   }
+  $('live-dialog').close();
   resetOutcome();
   stopSpeech();
-  liveNotes = $('focus').value ? focusPool().map(source=>source.quote).join('\n') : $('material').value;
+  liveNotes = selectedLiveMaterial().slice(0,48000);
   liveHistory = [];
   $('live-audio').muted = !voice;
   $('live-mic').disabled = false;
   $('live-mic').setAttribute('aria-pressed','false');
   $('live-mic').textContent = 'Silenciar micrófono';
-  liveCall = new LiveCall($('live-audio'),{
+  const Call = gemini ? GeminiLiveCall : LiveCall;
+  liveCall = new Call($('live-audio'),{
     onState:(text,speaking,blocked)=>{
       if (blocked) $('enable-audio').hidden = false;
       liveState(text,speaking);
+      updateLiveFeedback();
     },
-    onCaption:text=>{ $('live-caption').textContent = text.length > 215 ? '… '+text.slice(-215).replace(/^\S+\s*/,'') : text; },
+    onFeedbackState:updateLiveFeedback,
+    onCaption:text=>{ $('live-caption').textContent = text.length > 280 ? '… '+text.slice(-280).replace(/^\S+\s*/,'') : text; },
     onLine:(role,text)=>{
       if (!text?.trim()) return;
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
@@ -1269,23 +1341,35 @@ $('start-live').onclick = ()=>{
         const attempt = recordAttempt(text);
         if (attempt.failure) closeExam(attempt.failure,'live');
       }
+      updateLiveFeedback();
     },
     onError:message=>{
       liveState(message);
       $('live-mic').disabled = true;
-      $('live-rivals').children[stage.active].disabled = false;
+      $('live-feedback').disabled = true;
+      const retry = $('live-rivals').children[stage.active];
+      retry.disabled = false;
+      retry.textContent = 'Reconectar con '+roster[stage.seats[stage.active]].name;
     }
   });
   const [title,,sceneStatus] = modes[mode].exam;
-  show('live',title,'El profe te escucha por el micrófono y responde en el momento.',sceneStatus.replace('EN CURSO','EN VIVO'));
+  show('live',title,gemini ? 'Gemini Live · audio en tiempo real' : 'OpenAI Realtime · audio en tiempo real',sceneStatus.replace('EN CURSO','EN VIVO'));
   $('round-label').textContent = 'MICRÓFONO';
   switchLive(0);
   $('title').focus({preventScroll:true});
 };
+$('live-feedback').onclick = ()=>{
+  if (liveCall?.sendText('Quiero terminar el examen. Hacé una devolución oral breve: un acierto, un punto para mejorar y qué repasar de los apuntes. No hagas otra pregunta.')) {
+    liveFeedbackRequested = true;
+    $('live-feedback').disabled = true;
+    liveState('La mesa está preparando tu devolución.');
+  }
+};
 $('enable-audio').onclick = async()=>{
   try {
     if (!voice) $('sound').click();
-    await $('live-audio').play();
+    if (liveCall?.resumeAudio) await liveCall.resumeAudio();
+    else await $('live-audio').play();
     $('enable-audio').hidden = true;
   } catch {
     liveState('El navegador sigue bloqueando el audio.');
@@ -1316,7 +1400,7 @@ function endLive() {
   $('result-grade').hidden = true;
   $('round-label').textContent = 'REGISTRO DE LA CHARLA';
   $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
-  $('result-summary').textContent = liveHistory.length ? 'La transcripción se genera durante la llamada.' : 'La sesión terminó sin una transcripción.';
+  $('result-summary').textContent = liveHistory.length ? 'Repasá las intervenciones de la mesa y tus respuestas.' : 'La sesión terminó sin una transcripción.';
   setReview(liveHistory.map(({speaker,text})=>({label:speaker,text})));
   liveHistory = [];
   $('title').focus({preventScroll:true});
@@ -1387,6 +1471,7 @@ $('sound').onclick = ()=>{
   $('sound').setAttribute('aria-pressed',voice);
   $('sound').querySelector('span').textContent = voice ? 'Voz activada' : 'Voz silenciada';
   $('live-audio').muted = !voice;
+  liveCall?.setOutputMuted?.(!voice);
   clip.muted = !voice;
   if (savedSetup || !$('failure').hidden) return;
   if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('results').hidden) && !busy) speak();

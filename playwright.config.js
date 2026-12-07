@@ -23,6 +23,7 @@ export default defineConfig({
       PORT: String(port),
       PROFILE: 'demo',
       OPENAI_API_KEY: '',
+      GEMINI_API_KEY: '',
       // Un puerto cerrado: el servicio local nunca responde.
       AI_SERVICE_URL: 'http://127.0.0.1:9',
     },

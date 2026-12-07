@@ -1,0 +1,282 @@
+const socketEndpoint = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained';
+
+function appendTranscript(previous,chunk) {
+  if (!chunk) return previous;
+  return chunk.startsWith(previous) ? chunk : previous+chunk;
+}
+
+/** Voz a voz nativa. El servidor solo entrega un token de una sesión. */
+export class GeminiLiveCall {
+  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState}) {
+    this.audio = audio;
+    this.onState = onState;
+    this.onCaption = onCaption;
+    this.onLine = onLine;
+    this.onError = onError;
+    this.onFeedbackState = onFeedbackState;
+    this.muted = false;
+    this.playing = new Set();
+    this.playAt = 0;
+  }
+
+  static supported() {
+    return Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
+  }
+
+  async connect(payload) {
+    this.closeSocket();
+    const controller = new AbortController();
+    this.controller = controller;
+    try {
+      if (!this.context) this.openAudio();
+      this.resumeAudio().catch(()=>{
+        if (!controller.signal.aborted) this.onState('Tocá «Activar audio» para escuchar.',false,true);
+      });
+      if (!this.stream) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false
+        });
+        if (controller.signal.aborted) {
+          stream.getTracks().forEach(track=>track.stop());
+          return;
+        }
+        this.stream = stream;
+      }
+      await this.workletReady;
+      if (controller.signal.aborted) return;
+      if (!this.mic) this.openMic();
+      this.setMicMuted(this.muted);
+      this.openingTimer = setTimeout(()=>this.fail('Gemini tardó demasiado en abrir la llamada.'),20000);
+      const response = await fetch('/ai/live/gemini',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(payload),signal:controller.signal
+      });
+      const session = await response.json().catch(()=>null);
+      if (controller.signal.aborted) return;
+      if (!response.ok || !session?.token || !session?.setup) throw Error(session?.error || 'No pude abrir Gemini Live.');
+
+      const url = new URL(socketEndpoint);
+      url.searchParams.set('access_token',session.token);
+      const socket = new WebSocket(url);
+      this.socket = socket;
+      socket.binaryType = 'arraybuffer';
+      socket.onopen = ()=>{ if (this.socket === socket) this.send({setup:session.setup}); };
+      socket.onmessage = ({data})=>{
+        if (this.socket !== socket) return;
+        try {
+          this.receive(JSON.parse(typeof data === 'string' ? data : new TextDecoder().decode(data)));
+        } catch {
+          if (this.socket === socket) this.fail('Gemini devolvió un mensaje ilegible.');
+        }
+      };
+      socket.onerror = ()=>{ if (this.socket === socket) this.fail('No se pudo conectar con Gemini Live.'); };
+      socket.onclose = ({code})=>{
+        if (this.socket !== socket) return;
+        this.fail([1008, 1013].includes(code) ? 'Gemini rechazó la sesión. Revisá los permisos y la cuota en AI Studio.' : 'Se cortó la llamada con Gemini.');
+      };
+    } catch (error) {
+      if (!controller.signal.aborted) this.fail(error.name === 'NotAllowedError' ?
+        'El navegador no dio permiso para usar el micrófono.' : error.message || 'No pude abrir la llamada.');
+    }
+  }
+
+  openAudio() {
+    this.context = new AudioContext();
+    this.volume = this.context.createGain();
+    this.analyser = this.context.createAnalyser();
+    this.analyser.fftSize = 256;
+    this.samples = new Float32Array(this.analyser.fftSize);
+    this.volume.gain.value = this.audio.muted ? 0 : 1;
+    this.volume.connect(this.analyser).connect(this.context.destination);
+    this.workletReady = this.context.audioWorklet.addModule('/live-mic-worklet.js');
+    // Puede fallar mientras todavía esperamos el permiso del micrófono.
+    this.workletReady.catch(()=>{});
+  }
+
+  openMic() {
+    this.source = this.context.createMediaStreamSource(this.stream);
+    this.mic = new AudioWorkletNode(this.context,'live-mic');
+    this.source.connect(this.mic).connect(this.context.destination);
+    this.mic.port.onmessage = ({data})=>{
+      if (!this.ready || this.muted) return;
+      const socket = this.socket;
+      if (socket?.bufferedAmount > 512_000) {
+        this.fail('La conexión es demasiado lenta para mantener el audio en vivo.');
+        return;
+      }
+      const pcm = new Uint8Array(data);
+      this.send({realtimeInput:{audio:{mimeType:'audio/pcm;rate=16000',data:btoa(String.fromCharCode(...pcm))}}});
+    };
+  }
+
+  receive(message) {
+    if (message.setupComplete) {
+      clearTimeout(this.openingTimer);
+      this.ready = true;
+      this.timeout = setTimeout(()=>this.fail('Terminó el tiempo de esta llamada. Podés retomarla con el mismo profe.'),8*60_000);
+      this.mic.port.postMessage(!this.muted);
+      this.onState('El profe está preparando la primera pregunta.',false);
+      this.turnPending = this.send({realtimeInput:{
+        text:'Empezá ahora. Si ya hubo intercambio, seguí desde la última respuesta. Hacé una sola pregunta.'
+      }});
+      return;
+    }
+    if (message.goAway) {
+      this.fail('Gemini está por cerrar la sesión. Podés retomarla con el mismo profe.');
+      return;
+    }
+    if (message.error) {
+      this.fail('Gemini devolvió un error al abrir o procesar la sesión.');
+      return;
+    }
+    const content = message.serverContent;
+    if (!content) return;
+    if (content.interimInputTranscription?.text) {
+      this.turnPending = true;
+      this.onState('Te está escuchando…',this.playing.size > 0);
+    }
+    if (content.inputTranscription) {
+      const transcript = content.inputTranscription;
+      this.student = appendTranscript(this.student,transcript.text);
+      // Las transcripciones del alumno llegan independientemente del turno del profe.
+      if (transcript.finished !== false) this.flushLine('student');
+      if (!this.ready) return;
+    }
+    if (content.interrupted) {
+      this.turnPending = true;
+      this.stopPlayback();
+      this.flushLine('teacher');
+      this.onState('Te está escuchando…',false);
+      return;
+    }
+    if (content.outputTranscription?.text) {
+      this.teacher = appendTranscript(this.teacher,content.outputTranscription.text);
+      this.onCaption(this.teacher);
+    }
+    for (const part of content.modelTurn?.parts ?? []) {
+      const audio = part.inlineData;
+      if (audio?.data && audio.mimeType?.startsWith('audio/pcm')) {
+        this.play(audio.data);
+      }
+    }
+    if (content.generationComplete || content.turnComplete) this.flushLine('teacher');
+    if (content.turnComplete) {
+      this.turnPending = content.interactionStatus === 'IN_PROGRESS';
+      if (this.ready && !this.playing.size) this.onState('Te toca. Podés hablar.',false);
+    }
+    this.onFeedbackState?.();
+  }
+
+  flushLine(role) {
+    const line = this[role].trim();
+    this[role] = '';
+    if (line) this.onLine(role,line);
+  }
+
+  play(encoded) {
+    const raw = Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
+    const frames = raw.length >> 1;
+    if (!frames) return;
+    const pcm = new DataView(raw.buffer);
+    const audio = this.context.createBuffer(1,frames,24000);
+    const channel = audio.getChannelData(0);
+    for (let frame=0; frame<frames; frame++) channel[frame] = pcm.getInt16(frame*2,true)/32768;
+    const source = this.context.createBufferSource();
+    source.buffer = audio;
+    source.connect(this.volume);
+    this.playAt = Math.max(this.playAt,this.context.currentTime+.04);
+    source.start(this.playAt);
+    this.playAt += audio.duration;
+    const wasSilent = this.playing.size === 0;
+    this.playing.add(source);
+    source.onended = ()=>{
+      source.disconnect();
+      if (this.playing.delete(source) && !this.playing.size && this.ready) {
+        if (!this.turnPending) this.onState('Te toca. Podés hablar.',false);
+        this.onFeedbackState?.();
+      }
+    };
+    this.turnPending = true;
+    if (this.context.state !== 'running') this.onState('Tocá «Activar audio» para escuchar.',false,true);
+    else if (wasSilent) this.onState('El profe está hablando. Podés interrumpir.',true);
+  }
+
+  stopPlayback() {
+    for (const source of this.playing) {
+      source.onended = null;
+      source.stop();
+      source.disconnect();
+    }
+    this.playing.clear();
+    this.playAt = 0;
+  }
+
+  send(data) {
+    if (this.socket?.readyState !== WebSocket.OPEN) return false;
+    this.socket.send(JSON.stringify(data));
+    return true;
+  }
+
+  get feedbackReady() {
+    return this.ready && !this.turnPending && !this.playing.size;
+  }
+
+  sendText(text) {
+    if (!this.feedbackReady || !this.send({realtimeInput:{text}})) return false;
+    this.turnPending = true;
+    return true;
+  }
+
+  setMicMuted(muted) {
+    this.muted = muted;
+    this.stream?.getAudioTracks().forEach(track=>{ track.enabled = !muted; });
+    this.mic?.port.postMessage(!muted && this.ready);
+    if (muted && this.ready) this.send({realtimeInput:{audioStreamEnd:true}});
+  }
+
+  setOutputMuted(muted) {
+    if (this.volume) this.volume.gain.value = muted ? 0 : 1;
+  }
+
+  resumeAudio() {
+    return this.context?.resume() ?? Promise.reject(Error('Sin audio.'));
+  }
+
+  voiceLevel() {
+    if (!this.samples || this.context?.state !== 'running') return null;
+    this.analyser.getFloatTimeDomainData(this.samples);
+    let energy = 0;
+    for (const sample of this.samples) energy += sample*sample;
+    return Math.min(1,Math.sqrt(energy/this.samples.length)*9);
+  }
+
+  closeSocket() {
+    clearTimeout(this.openingTimer);
+    clearTimeout(this.timeout);
+    this.controller?.abort();
+    this.ready = false;
+    this.turnPending = false;
+    this.mic?.port.postMessage(false);
+    const socket = this.socket;
+    this.socket = null;
+    socket?.close();
+    this.stopPlayback();
+    this.teacher = this.student = '';
+  }
+
+  close() {
+    this.closeSocket();
+    this.stream?.getTracks().forEach(track=>track.stop());
+    this.stream = null;
+    this.source?.disconnect();
+    this.mic?.disconnect();
+    this.source = this.mic = null;
+    this.context?.close().catch(()=>{});
+    this.context = this.samples = this.analyser = this.volume = null;
+  }
+
+  fail(message) {
+    this.close();
+    this.onError(message);
+  }
+}

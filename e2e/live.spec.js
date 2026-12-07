@@ -1,0 +1,76 @@
+import { answerRequest, expect, prepare, test } from './mesa.js';
+
+test.use({
+  permissions: ['microphone'],
+  launchOptions: { args: ['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'] },
+});
+
+test('sin clave, Voz en vivo muestra cómo activar el nivel gratuito', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button',{name:'Usar ejemplo'}).click();
+  await page.getByRole('button',{name:'Oral rápido'}).click();
+  const dialog = page.getByRole('dialog',{name:'Voz en vivo'});
+  await expect(dialog).toContainText('npm run configurar-voz -- gemini');
+  await expect(dialog).toContainText('Dra. Vega · Prof. Molina · Tobi');
+  await expect(dialog.getByRole('link',{name:'Google AI Studio'})).toHaveAttribute('href','https://aistudio.google.com/api-keys');
+  await expect(dialog.getByRole('button',{name:'Iniciar llamada'})).toBeHidden();
+});
+
+test('envía audio en vivo y conserva el contexto entre profes', async ({ page }) => {
+  const sessions = [], calls = [];
+  let socket;
+  await answerRequest(page,'/ai/status',route=>route.fulfill({json:{defaultProfile:'demo',profiles:[],geminiLive:{available:true}}}));
+  await answerRequest(page,'/ai/live/gemini',route=>{
+    sessions.push(route.request().postDataJSON());
+    return route.fulfill({json:{token:'auth_tokens/ficticio',setup:{model:'models/gemini-4-live'}}});
+  });
+  await page.routeWebSocket(url=>url.hostname === 'generativelanguage.googleapis.com',route=>{
+    socket = route;
+    route.onMessage(raw=>{
+      const event = JSON.parse(raw);
+      calls.push(event);
+      if (event.setup) route.send(JSON.stringify({setupComplete:{}}));
+    });
+  });
+
+  const send = serverContent=>socket.send(JSON.stringify({serverContent}));
+  await prepare(page,{rivals:[0,1]});
+  await page.getByRole('button',{name:'Voz en vivo',exact:true}).click();
+  await expect(page.locator('#live-disclosure')).toContainText('Google recibe');
+  expect(sessions).toHaveLength(0);
+  await page.getByRole('button',{name:'Iniciar llamada'}).click();
+  await expect(page.locator('#live-speaker')).toHaveText('Dra. Vega');
+  await expect.poll(()=>calls.some(message=>message.realtimeInput?.audio?.data)).toBe(true);
+  const packet = calls.find(message=>message.realtimeInput?.audio).realtimeInput.audio;
+  expect(packet.mimeType).toBe('audio/pcm;rate=16000');
+  expect(Buffer.from(packet.data,'base64').length).toBe(2560);
+  expect(sessions[0]).toMatchObject({character:0,notes:expect.stringContaining('Memoria de trabajo')});
+
+  const audio = Buffer.alloc(24_000 * 2).toString('base64');
+  send({modelTurn:{parts:[{inlineData:{mimeType:'audio/pcm;rate=24000',data:audio}}]},
+    outputTranscription:{text:'¿Qué es la memoria de trabajo?'}});
+  await expect(page.locator('#live-status')).toContainText('Podés interrumpir');
+  await expect(page.locator('#live-caption')).toContainText('memoria de trabajo');
+  send({interrupted:true});
+  await expect(page.locator('#live-status')).toHaveText('Te está escuchando…');
+  send({inputTranscription:{text:'Sirve para retener información mientras calculo.'}});
+  await expect(page.getByRole('button',{name:'Pedir devolución'})).toBeDisabled();
+  send({outputTranscription:{text:'¿Y qué pasa si hacés dos cálculos a la vez?'},generationComplete:true,turnComplete:true});
+  await expect(page.locator('#live-caption')).toContainText('dos cálculos');
+  await expect(page.getByRole('button',{name:'Pedir devolución'})).toBeEnabled();
+
+  await page.getByRole('button',{name:'Prof. Molina',exact:true}).click();
+  await expect.poll(()=>sessions.length).toBe(2);
+  expect(sessions[1]).toMatchObject({
+    character:1,
+    history:expect.arrayContaining([{speaker:'Vos',text:'Sirve para retener información mientras calculo.'}]),
+  });
+  await expect.poll(()=>calls.filter(message=>message.realtimeInput?.text?.startsWith('Empezá ahora')).length).toBe(2);
+  send({outputTranscription:{text:'Dame un ejemplo distinto.'},generationComplete:true,turnComplete:true});
+  const feedback = page.getByRole('button',{name:'Pedir devolución'});
+  await feedback.click();
+  await expect.poll(()=>calls.some(message=>message.realtimeInput?.text?.includes('un acierto'))).toBe(true);
+  await expect(feedback).toBeDisabled();
+  await page.getByRole('button',{name:'Terminar',exact:true}).click();
+  await expect(page.locator('#result-title')).toHaveText('Terminó la charla');
+});

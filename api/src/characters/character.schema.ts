@@ -28,6 +28,7 @@ export const characterSchema = z.object({
   voice: z.object({
     browser: z.object({ rate: z.number(), pitch: z.number() }),
     openai: z.object({ voice: z.string(), style: z.string() }),
+    gemini: z.string(),
     edge: z.object({ voice: z.string(), rate: z.string(), pitch: z.string() }),
     piper: z.object({
       lengthScale: z.number().positive(),

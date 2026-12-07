@@ -32,6 +32,7 @@ export interface Settings {
     /** Embeddings para buscar en los apuntes (RAG). */
     embedModel: string;
   };
+  gemini: { key?: string; liveModel: string };
   ollama: { url: string; model: string; embedModel: string };
   aiService: { url: string };
 }
@@ -77,6 +78,10 @@ export class SettingsService {
         realtimeTranscribeModel:
           get('OPENAI_REALTIME_TRANSCRIBE_MODEL') ?? 'gpt-transcribe',
         embedModel: get('OPENAI_EMBED_MODEL') ?? 'text-embedding-3-small',
+      },
+      gemini: {
+        key: get('GEMINI_API_KEY'),
+        liveModel: get('GEMINI_LIVE_MODEL') ?? 'gemini-4-live',
       },
       ollama: {
         url: trimSlash(get('OLLAMA_URL') ?? 'http://127.0.0.1:11434'),

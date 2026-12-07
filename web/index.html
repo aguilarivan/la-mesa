@@ -46,6 +46,7 @@
       <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
       <div class="wizard-nav material-actions">
         <button id="watch-demo" class="secondary" type="button">Ver demo</button>
+        <button id="quick-live" class="secondary" type="button">Oral rápido</button>
         <button id="to-rivals" class="primary" type="button">Elegir rivales</button>
       </div>
     </section>
@@ -83,7 +84,7 @@
       <div class="wizard-nav">
         <button id="back-rivals" class="secondary" type="button">Volver</button>
         <div class="launch-buttons">
-          <button type="button" id="start-live" class="primary" disabled>Voz en vivo</button>
+          <button type="button" id="start-live" class="primary">Voz en vivo</button>
           <button type="button" id="start" class="secondary">Practicar por texto</button>
         </div>
       </div>
@@ -95,7 +96,6 @@
         <p id="profile-privacy" class="voice-note"></p>
         <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
       </div>
-      <p class="voice-note" id="live-availability" hidden></p>
       <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
     </section>
     <section class="panel demo-panel" id="demo" hidden aria-label="Demostración del oral">
@@ -136,8 +136,11 @@
       <p id="live-status" role="status"></p>
       <p id="live-caption" class="live-caption"></p>
       <audio id="live-audio" autoplay></audio>
-      <button id="enable-audio" class="secondary" type="button" hidden>Activar audio</button>
-      <button id="live-mic" class="secondary" type="button" aria-pressed="false">Silenciar micrófono</button>
+      <div class="live-controls" aria-label="Controles de la llamada">
+        <button id="enable-audio" class="secondary" type="button" hidden>Activar audio</button>
+        <button id="live-mic" class="secondary" type="button" aria-pressed="false">Silenciar micrófono</button>
+        <button id="live-feedback" class="secondary" type="button" disabled>Pedir devolución</button>
+      </div>
       <div id="live-rivals" class="live-rivals" aria-label="Elegí quién toma la palabra"></div>
       <p class="voice-note">Voces generadas por IA. Podés hablar aunque el profe esté hablando.</p>
     </section>
@@ -172,6 +175,31 @@
   </div>
   <footer><span>LA MESA</span><span id="ai-mode">PROTOTIPO</span></footer>
 </main>
+<dialog id="live-dialog" aria-labelledby="live-dialog-title">
+  <h2 id="live-dialog-title">Voz en vivo</h2>
+  <p class="voice-note">Conversá con la mesa en tiempo real. Podés interrumpir al profe y cambiar quién pregunta durante el oral.</p>
+  <p id="live-examiners" class="voice-note"></p>
+  <div id="live-setup" hidden>
+    <ol>
+      <li>Creá una clave en <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio</a> con un proyecto en el nivel gratuito.</li>
+      <li>En la terminal de La Mesa, ejecutá <code>npm run configurar-voz -- gemini</code> y pegá la clave donde te la pide.</li>
+      <li>Tocá «Volver a comprobar».</li>
+    </ol>
+    <p class="voice-note">La cuota gratuita depende del proyecto. Si ya tenés saldo en la API de OpenAI, configurala con <code>npm run configurar-voz</code>.</p>
+  </div>
+  <div class="engine" id="live-options" hidden>
+    <label for="live-provider">Proveedor de la llamada</label>
+    <select id="live-provider"></select>
+    <p id="live-disclosure" class="voice-note"></p>
+    <p id="live-material-limit" class="voice-note" hidden>Se usarán los primeros 48.000 caracteres de la selección. Podés elegir un tema para acotar el material.</p>
+  </div>
+  <p class="status" id="live-dialog-status" role="status"></p>
+  <form method="dialog" class="wizard-nav">
+    <button class="secondary">Volver</button>
+    <button class="secondary" type="button" id="recheck-live">Volver a comprobar</button>
+    <button class="primary" type="button" id="connect-live" hidden>Iniciar llamada</button>
+  </form>
+</dialog>
 <dialog id="voice-dialog" aria-labelledby="voice-dialog-title">
   <h2 id="voice-dialog-title">Perfiles de voz e IA</h2>
   <ul>

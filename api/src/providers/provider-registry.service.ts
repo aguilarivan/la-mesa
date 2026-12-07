@@ -52,6 +52,7 @@ export interface StatusReport {
   defaultProfile: string;
   profiles: ProfileStatus[];
   live: ProviderStatus;
+  geminiLive: ProviderStatus;
 }
 
 const inBrowser = {
@@ -186,6 +187,7 @@ export class ProviderRegistry {
       defaultProfile: defaultProfileId(settings, profiles),
       profiles: report,
       live: this.openai.status(),
+      geminiLive: { available: Boolean(settings.gemini.key) },
     };
   }
 }

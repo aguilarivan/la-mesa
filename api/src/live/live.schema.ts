@@ -2,11 +2,7 @@ import { z } from 'zod';
 import { characterField, lenient, nonBlank } from '../common/schemas.js';
 import { modes } from '../oral/oral.schema.js';
 
-export const liveSchema = z.object({
-  sdp: z
-    .string()
-    .max(24_000)
-    .regex(/^v=0\r?\n/),
+export const liveContextSchema = z.object({
   character: characterField,
   mode: z.enum(modes).default('practicar'),
   notes: nonBlank(48_000),
@@ -16,4 +12,12 @@ export const liveSchema = z.object({
     .transform((items) => items.slice(-16)),
 });
 
+export const liveSchema = liveContextSchema.extend({
+  sdp: z
+    .string()
+    .max(24_000)
+    .regex(/^v=0\r?\n/),
+});
+
+export type LiveContext = z.infer<typeof liveContextSchema>;
 export type LiveInput = z.infer<typeof liveSchema>;

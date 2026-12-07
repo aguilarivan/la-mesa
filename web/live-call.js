@@ -1,10 +1,11 @@
 export class LiveCall {
-  constructor(audio,{onState,onCaption,onLine,onError}) {
+  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState}) {
     this.audio = audio;
     this.onState = onState;
     this.onCaption = onCaption;
     this.onLine = onLine;
     this.onError = onError;
+    this.onFeedbackState = onFeedbackState;
     this.muted = false;
   }
 
@@ -31,6 +32,7 @@ export class LiveCall {
       const peer = new RTCPeerConnection();
       this.peer = peer;
       const events = peer.createDataChannel('oai-events');
+      this.events = events;
       peer.addTrack(this.stream.getAudioTracks()[0],this.stream);
       peer.ontrack = event=>{
         if (this.peer !== peer) return;
@@ -55,7 +57,7 @@ export class LiveCall {
         if (this.peer !== peer) return;
         clearTimeout(this.timeout);
         this.onState('El profe está preparando la primera pregunta.',false);
-        events.send(JSON.stringify({type:'response.create'}));
+        this.requestResponse();
       };
       events.onmessage = event=>{
         if (this.peer !== peer) return;
@@ -63,22 +65,32 @@ export class LiveCall {
         try { message = JSON.parse(event.data); } catch { return; }
         switch (message.type) {
           case 'response.created':
+            this.responding = true;
             caption = '';
             this.onCaption('');
             break;
+          case 'response.done':
+            this.responding = false;
+            break;
           case 'output_audio_buffer.started':
+            this.playing = true;
             this.onState('El profe está hablando. Podés interrumpir.',true);
             break;
           case 'input_audio_buffer.speech_started':
+            this.studentSpeaking = true;
             this.onState('Te está escuchando…',false);
             break;
           case 'input_audio_buffer.speech_stopped':
+            this.studentSpeaking = false;
+            this.responding = true;
             this.onState('El profe está pensando…',false);
             break;
           case 'output_audio_buffer.stopped':
+            this.playing = false;
             this.onState('Te toca. Podés hablar.',false);
             break;
           case 'output_audio_buffer.cleared':
+            this.playing = false;
             this.onState('Te está escuchando…',false);
             break;
           case 'response.output_audio_transcript.delta':
@@ -96,6 +108,7 @@ export class LiveCall {
             this.fail('La sesión de voz devolvió un error.');
             break;
         }
+        this.onFeedbackState?.();
       };
       events.onclose = ()=>{ if (this.peer === peer) this.fail('Se cerró la llamada.'); };
       this.timeout = setTimeout(()=>this.fail('La llamada tardó demasiado en abrir.'),20000);
@@ -116,6 +129,22 @@ export class LiveCall {
     }
   }
 
+  get feedbackReady() {
+    return this.events?.readyState === 'open' && !this.responding && !this.playing && !this.studentSpeaking;
+  }
+
+  requestResponse() {
+    this.responding = true;
+    this.events.send(JSON.stringify({type:'response.create'}));
+  }
+
+  sendText(text) {
+    if (!this.feedbackReady) return false;
+    this.events.send(JSON.stringify({type:'conversation.item.create',item:{type:'message',role:'user',content:[{type:'input_text',text}]}}));
+    this.requestResponse();
+    return true;
+  }
+
   setMicMuted(muted) {
     this.muted = muted;
     this.stream?.getAudioTracks().forEach(track=>{ track.enabled = !muted; });
@@ -133,7 +162,8 @@ export class LiveCall {
     clearTimeout(this.timeout);
     this.controller?.abort();
     const peer = this.peer;
-    this.peer = null;
+    this.peer = this.events = null;
+    this.responding = this.playing = this.studentSpeaking = false;
     peer?.close();
     this.source?.disconnect();
     this.source = this.analyser = this.samples = null;

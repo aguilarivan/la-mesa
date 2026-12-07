@@ -374,13 +374,19 @@ describe('POST /rag/index', () => {
 
   it('pide permiso antes de indexar con OpenAI', async () => {
     await start({ OPENAI_API_KEY: 'sk-test' });
-    await api().post('/rag/index').send({ profile: 'nube', text: notes }).expect(400);
+    await api()
+      .post('/rag/index')
+      .send({ profile: 'nube', text: notes })
+      .expect(400);
     expect(http.calls).toHaveLength(0);
   });
 
   it('borra los índices en el servicio local desde el mismo origen', async () => {
     await start({}, () => new Response(null, { status: 204 }));
-    await api().delete('/rag/index').set('Origin', 'http://evil.example').expect(403);
+    await api()
+      .delete('/rag/index')
+      .set('Origin', 'http://evil.example')
+      .expect(403);
     expect(http.calls).toHaveLength(0);
     await api().delete('/rag/index').expect(204);
     expect(http.calls[0]).toMatchObject({
@@ -406,7 +412,11 @@ describe('POST /rag/index', () => {
     );
     const response = await api()
       .post('/rag/index')
-      .send({ profile: 'nube', text: 'Memoria episódica. '.repeat(10_000), allowExternal: true });
+      .send({
+        profile: 'nube',
+        text: 'Memoria episódica. '.repeat(10_000),
+        allowExternal: true,
+      });
     expect(response.status).toBe(200);
   });
 
@@ -687,5 +697,72 @@ describe('POST /pdf', () => {
       (await api().post('/pdf').set('Content-Type', 'text/plain').send('hola'))
         .status,
     ).toBe(415);
+  });
+});
+
+describe('POST /ai/live/gemini', () => {
+  const context = {
+    character: 0,
+    notes: 'La evaporación convierte agua líquida en vapor.',
+    history: [{ speaker: 'Vos', text: 'La evaporación pasa por el calor.' }],
+  };
+
+  it('sin clave indica cómo configurar la voz y no llama a Google', async () => {
+    await start();
+    await api().post('/ai/live/gemini').send(context).expect(503);
+    expect(http.calls).toHaveLength(0);
+  });
+
+  it('emite un token de un uso y prepara al profe con los apuntes y el historial', async () => {
+    const key = 'clave-ficticia';
+    await start({ GEMINI_API_KEY: key }, () =>
+      json({ name: 'auth_tokens/sesion' }),
+    );
+    const response = await api()
+      .post('/ai/live/gemini')
+      .send(context)
+      .expect(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toMatchObject({
+      token: 'auth_tokens/sesion',
+      setup: {
+        model: 'models/gemini-4-live',
+        generationConfig: {
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Kore' } },
+          },
+        },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+      },
+    });
+    const instructions = response.body.setup.systemInstruction.parts[0].text;
+    expect(instructions).toContain('Dra. Vega');
+    expect(instructions).toContain(context.notes);
+    expect(instructions).toContain(context.history[0].text);
+    expect(response.text).not.toContain(key);
+    expect(http.calls[0]).toMatchObject({
+      url: 'https://generativelanguage.googleapis.com/v1beta/auth_tokens',
+      init: { headers: { 'x-goog-api-key': key } },
+    });
+    const tokenRequest = JSON.parse(http.calls[0].init.body as string);
+    expect(tokenRequest).toMatchObject({
+      uses: 1,
+      fieldMask: 'model',
+      bidiGenerateContentSetup: { model: 'models/gemini-4-live' },
+    });
+    expect(Date.parse(tokenRequest.newSessionExpireTime)).toBeLessThan(
+      Date.parse(tokenRequest.expireTime),
+    );
+    expect(http.calls[0].init.body).not.toContain(context.notes);
+  });
+
+  it('explica que el proyecto agotó la cuota', async () => {
+    await start({ GEMINI_API_KEY: 'clave-ficticia' }, () => json({}, 429));
+    const response = await api()
+      .post('/ai/live/gemini')
+      .send(context)
+      .expect(503);
+    expect(response.body.error).toContain('cuota');
   });
 });

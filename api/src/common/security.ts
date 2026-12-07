@@ -7,7 +7,7 @@ export const securityHeaders = {
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
   'Content-Security-Policy':
-    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; media-src 'self' blob:",
+    "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'; connect-src 'self' wss://generativelanguage.googleapis.com; media-src 'self' blob:",
 };
 
 export function sendError(res: Response, status: number, error: string) {
