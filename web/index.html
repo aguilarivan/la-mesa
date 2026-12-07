@@ -179,14 +179,13 @@
   <h2 id="live-dialog-title">Voz en vivo</h2>
   <p class="voice-note">Conversá con la mesa en tiempo real. Podés interrumpir al profe y cambiar quién pregunta durante el oral.</p>
   <p id="live-examiners" class="voice-note"></p>
-  <div id="live-setup" hidden>
-    <ol>
-      <li>Creá una clave en <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio</a> con un proyecto en el nivel gratuito.</li>
-      <li>En la terminal de La Mesa, ejecutá <code>npm run configurar-voz -- gemini</code> y pegá la clave donde te la pide.</li>
-      <li>Tocá «Volver a comprobar».</li>
-    </ol>
-    <p class="voice-note">La cuota gratuita depende del proyecto. Si ya tenés saldo en la API de OpenAI, configurala con <code>npm run configurar-voz</code>.</p>
-  </div>
+  <form id="live-setup" class="engine" autocomplete="off" hidden>
+    <p class="voice-note">Creá una clave en <a href="https://aistudio.google.com/api-keys" target="_blank" rel="noopener noreferrer">Google AI Studio</a> con un proyecto del nivel gratuito.</p>
+    <label for="gemini-key">Clave de Gemini</label>
+    <input id="gemini-key" type="password" autocomplete="off" autocorrect="off" spellcheck="false" required minlength="20" maxlength="200" aria-describedby="gemini-key-note">
+    <p id="gemini-key-note" class="voice-note">La Mesa la usa hasta que cierres el servidor local.</p>
+    <button id="connect-gemini" type="submit" class="secondary">Conectar Gemini</button>
+  </form>
   <div class="engine" id="live-options" hidden>
     <label for="live-provider">Proveedor de la llamada</label>
     <select id="live-provider"></select>
@@ -196,7 +195,6 @@
   <p class="status" id="live-dialog-status" role="status"></p>
   <form method="dialog" class="wizard-nav">
     <button class="secondary">Volver</button>
-    <button class="secondary" type="button" id="recheck-live">Volver a comprobar</button>
     <button class="primary" type="button" id="connect-live" hidden>Iniciar llamada</button>
   </form>
 </dialog>

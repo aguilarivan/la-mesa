@@ -14,15 +14,25 @@ export class GeminiLiveService {
     @Inject(FETCH) private readonly http: Fetch,
   ) {}
 
+  private model(liveModel: string): string {
+    return `models/${liveModel.replace(/^models\//, '')}`;
+  }
+
+  async connect(key: string): Promise<void> {
+    // Solo se pide permiso para abrir una llamada. Todavía no se mandan apuntes ni audio.
+    await this.issueToken(
+      key,
+      this.model(this.settings.current().gemini.liveModel),
+    );
+    this.settings.connectGeminiForSession(key);
+  }
+
   async createSession(input: LiveContext) {
     const { key, liveModel } = this.settings.current().gemini;
-    if (!key)
-      throw unavailable(
-        'Configurá Gemini Live con «npm run configurar-voz -- gemini».',
-      );
+    if (!key) throw unavailable('Conectá tu clave de Gemini en «Voz en vivo».');
     const examiner = this.characters.find(input.character);
     if (!examiner) throw badRequest('Ese profe no está en la mesa.');
-    const model = `models/${liveModel.replace(/^models\//, '')}`;
+    const model = this.model(liveModel);
     const setup = {
       model,
       generationConfig: {
@@ -48,23 +58,29 @@ export class GeminiLiveService {
       },
     };
 
+    return { token: await this.issueToken(key, model), setup };
+  }
+
+  private async issueToken(key: string, model: string): Promise<string> {
+    const now = Date.now();
     let response: Response;
     try {
       response = await this.http(
         'https://generativelanguage.googleapis.com/v1beta/auth_tokens',
         {
           method: 'POST',
+          redirect: 'error',
           headers: {
             'x-goog-api-key': key,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
             uses: 1,
-            newSessionExpireTime: new Date(Date.now() + 60_000).toISOString(),
-            expireTime: new Date(Date.now() + 9 * 60_000).toISOString(),
+            newSessionExpireTime: new Date(now + 60_000).toISOString(),
+            expireTime: new Date(now + 9 * 60_000).toISOString(),
             bidiGenerateContentSetup: { model },
-          // Gemini toma del WebSocket los campos que el token no bloquea.
-          fieldMask: 'model',
+            // Gemini toma del WebSocket los campos que el token no bloquea.
+            fieldMask: 'model',
           }),
           signal: AbortSignal.timeout(10_000),
         },
@@ -99,6 +115,6 @@ export class GeminiLiveService {
     ) {
       throw upstreamFailed('Gemini no devolvió un permiso de sesión válido.');
     }
-    return { token: data.name, setup };
+    return data.name;
   }
 }

@@ -1268,10 +1268,9 @@ function renderLiveDialog() {
     return option;
   }));
   if (providers.some(provider=>provider.id === previous)) select.value = previous;
-  $('live-setup').hidden = providers.length > 0;
+  $('live-setup').hidden = providers.some(provider=>provider.id === 'gemini');
   $('live-options').hidden = providers.length === 0;
   $('connect-live').hidden = providers.length === 0;
-  $('recheck-live').hidden = providers.length > 0;
   $('live-material-limit').hidden = selectedLiveMaterial().length <= 48000;
   describeLiveProvider();
 }
@@ -1287,6 +1286,7 @@ $('start-live').onclick = ()=>{
   $('live-dialog-status').textContent = '';
   renderLiveDialog();
   $('live-dialog').showModal();
+  loadStatus().then(()=>{ if ($('live-dialog').open) renderLiveDialog(); });
 };
 $('quick-live').onclick = ()=>{
   if (loadingMaterial || !checkNotes()) return;
@@ -1299,13 +1299,36 @@ $('quick-live').onclick = ()=>{
   $('focus').value = '';
   $('start-live').click();
 };
-$('recheck-live').onclick = async()=>{
-  $('recheck-live').disabled = true;
-  $('live-dialog-status').textContent = 'Comprobando la configuración…';
-  await loadStatus();
-  renderLiveDialog();
-  $('recheck-live').disabled = false;
-  $('live-dialog-status').textContent = liveProviders().length ? '' : 'La Mesa todavía no detecta una clave para voz en vivo.';
+$('live-dialog').addEventListener('close',()=>{
+  $('gemini-key').value = '';
+});
+$('live-setup').onsubmit = async event=>{
+  event.preventDefault();
+  const input = $('gemini-key'), button = $('connect-gemini');
+  const key = input.value.trim();
+  input.value = '';
+  input.disabled = button.disabled = true;
+  $('live-dialog-status').textContent = 'Conectando con Gemini…';
+  try {
+    const reply = await fetch('/ai/live/gemini/connect',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({key})
+    });
+    if (!reply.ok) {
+      const error = await reply.json().catch(()=>null);
+      throw Error(error?.error || 'No se pudo conectar con Gemini.');
+    }
+    await loadStatus();
+    renderLiveDialog();
+    $('live-provider').value = 'gemini';
+    describeLiveProvider();
+    $('live-dialog-status').textContent = 'Gemini conectado. Ya podés iniciar la llamada.';
+    if ($('live-dialog').open) $('connect-live').focus();
+  } catch (error) {
+    $('live-dialog-status').textContent = error.message;
+  } finally {
+    input.disabled = button.disabled = false;
+  }
 };
 $('connect-live').onclick = ()=>{
   const gemini = $('live-provider').value === 'gemini';

@@ -47,6 +47,11 @@ const trimSlash = (url: string) => url.replace(/\/+$/, '');
 @Injectable()
 export class SettingsService {
   protected source: () => Env = readEnv;
+  private geminiSessionKey?: string;
+
+  connectGeminiForSession(key: string): void {
+    this.geminiSessionKey = key;
+  }
 
   /** Para tests: configuración fija, sin leer el entorno ni el `.env`. */
   static fromEnv(env: Env): SettingsService {
@@ -80,7 +85,7 @@ export class SettingsService {
         embedModel: get('OPENAI_EMBED_MODEL') ?? 'text-embedding-3-small',
       },
       gemini: {
-        key: get('GEMINI_API_KEY'),
+        key: get('GEMINI_API_KEY') ?? this.geminiSessionKey,
         liveModel: get('GEMINI_LIVE_MODEL') ?? 'gemini-4-live',
       },
       ollama: {

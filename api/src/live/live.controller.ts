@@ -1,8 +1,10 @@
 import { Body, Controller, Header, HttpCode, Post } from '@nestjs/common';
 import { GeminiLiveService } from './gemini-live.service.js';
 import {
+  geminiConnectSchema,
   liveContextSchema,
   liveSchema,
+  type GeminiConnection,
   type LiveContext,
   type LiveInput,
 } from './live.schema.js';
@@ -14,6 +16,15 @@ export class LiveController {
     private readonly live: LiveService,
     private readonly gemini: GeminiLiveService,
   ) {}
+
+  @Post('live/gemini/connect')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  connectGemini(
+    @Body({ schema: geminiConnectSchema }) { key }: GeminiConnection,
+  ) {
+    return this.gemini.connect(key);
+  }
 
   @Post('live/gemini')
   @HttpCode(200)

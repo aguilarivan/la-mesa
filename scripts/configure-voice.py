@@ -38,7 +38,7 @@ def main():
             os.replace(temporary, config)
         finally:
             temporary.unlink(missing_ok=True)
-    print("Clave guardada. En Voz en vivo, tocá «Volver a comprobar» o recargá La Mesa.")
+    print("Clave guardada. Volvé a abrir Voz en vivo en La Mesa.")
 
 
 if __name__ == "__main__":

@@ -5,15 +5,39 @@ test.use({
   launchOptions: { args: ['--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream'] },
 });
 
-test('sin clave, Voz en vivo muestra cómo activar el nivel gratuito', async ({ page }) => {
+test('activa Gemini desde Oral rápido sin guardar la clave en el navegador', async ({ page }) => {
+  let active = false;
+  let checked = 0;
+  await answerRequest(page, '/ai/status', (route) => route.fulfill({ json: {
+    defaultProfile: 'demo', profiles: [], geminiLive: { available: active }
+  } }));
+  await answerRequest(page, '/ai/live/gemini/connect', (route) => {
+    checked++;
+    expect(route.request().postDataJSON()).toEqual({ key: 'clave-ficticia-de-gemini-123' });
+    active = checked > 1;
+    return active ? route.fulfill({ status: 204 }) :
+      route.fulfill({ status: 502, json: { error: 'Gemini rechazó el acceso.' } });
+  });
   await page.goto('/');
-  await page.getByRole('button',{name:'Usar ejemplo'}).click();
-  await page.getByRole('button',{name:'Oral rápido'}).click();
-  const dialog = page.getByRole('dialog',{name:'Voz en vivo'});
-  await expect(dialog).toContainText('npm run configurar-voz -- gemini');
+  await page.getByRole('button', { name: 'Usar ejemplo' }).click();
+  await page.getByRole('button', { name: 'Oral rápido' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Voz en vivo' });
   await expect(dialog).toContainText('Dra. Vega · Prof. Molina · Tobi');
-  await expect(dialog.getByRole('link',{name:'Google AI Studio'})).toHaveAttribute('href','https://aistudio.google.com/api-keys');
-  await expect(dialog.getByRole('button',{name:'Iniciar llamada'})).toBeHidden();
+  await expect(dialog.getByRole('link', { name: 'Google AI Studio' })).toHaveAttribute('href', 'https://aistudio.google.com/api-keys');
+  const input = dialog.getByLabel('Clave de Gemini');
+  const connect = dialog.getByRole('button', { name: 'Conectar Gemini' });
+  const start = dialog.getByRole('button', { name: 'Iniciar llamada' });
+  await expect(start).toBeHidden();
+  await input.fill('clave-ficticia-de-gemini-123');
+  await connect.click();
+  await expect(dialog.getByRole('status')).toContainText('Gemini rechazó el acceso');
+  await expect(input).toHaveValue('');
+  await input.fill('clave-ficticia-de-gemini-123');
+  await connect.click();
+  await expect(start).toBeVisible();
+  await expect(dialog).toContainText('Google recibe el material');
+  await expect(input).toHaveValue('');
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('clave-ficticia');
 });
 
 test('envía audio en vivo y conserva el contexto entre profes', async ({ page }) => {

@@ -21,3 +21,12 @@ export const liveSchema = liveContextSchema.extend({
 
 export type LiveContext = z.infer<typeof liveContextSchema>;
 export type LiveInput = z.infer<typeof liveSchema>;
+
+export const geminiConnectSchema = z.object({
+  key: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_-]{20,200}$/),
+});
+
+export type GeminiConnection = z.infer<typeof geminiConnectSchema>;

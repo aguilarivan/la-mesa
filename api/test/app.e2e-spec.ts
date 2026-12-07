@@ -766,3 +766,44 @@ describe('POST /ai/live/gemini', () => {
     expect(response.body.error).toContain('cuota');
   });
 });
+
+describe('POST /ai/live/gemini/connect', () => {
+  const key = 'clave-ficticia-de-gemini-123';
+
+  it('verifica la clave y la mantiene disponible para el proceso local', async () => {
+    await start({}, () => json({ name: 'auth_tokens/sesion' }));
+    const connect = await api()
+      .post('/ai/live/gemini/connect')
+      .send({ key })
+      .expect(204);
+    expect(connect.headers['cache-control']).toBe('no-store');
+    expect(connect.text).toBe('');
+    expect(http.calls[0].init.headers).toMatchObject({ 'x-goog-api-key': key });
+    await api()
+      .post('/ai/live/gemini')
+      .send({
+        character: 0,
+        notes: 'La evaporación convierte agua en vapor.',
+        history: [],
+      })
+      .expect(200);
+    expect(http.calls[1].init.headers).toMatchObject({ 'x-goog-api-key': key });
+    const status = await api().get('/ai/status').expect(200);
+    expect(status.body.geminiLive.available).toBe(true);
+    expect(status.text).not.toContain(key);
+  });
+
+  it('no conserva la clave rechazada ni acepta pedidos de otro sitio', async () => {
+    await start({}, () => json({}, 403));
+    await api()
+      .post('/ai/live/gemini/connect')
+      .set('Origin', 'https://evil.example')
+      .send({ key })
+      .expect(403);
+    expect(http.calls).toHaveLength(0);
+    await api().post('/ai/live/gemini/connect').send({ key }).expect(502);
+    const status = await api().get('/ai/status').expect(200);
+    expect(status.body.geminiLive.available).toBe(false);
+    expect(status.text).not.toContain(key);
+  });
+});
