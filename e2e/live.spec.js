@@ -328,11 +328,14 @@ test('podés pedirle su opinión a otro profe por voz y la pregunta vuelve a qui
   send(0, { inputTranscription: { text: 'Leí un ejemplo del profesor Molina.' } });
   await expect(page.locator('#live-answer-text')).toContainText('profesor Molina');
   expect(calls).toHaveLength(1);
+  send(0, { inputTranscription: { text: 'No quiero escuchar al profesor Molina.' } });
+  await expect(page.locator('#live-answer-text')).toContainText('No quiero escuchar');
+  expect(calls).toHaveLength(1);
 
   send(0, { inputTranscription: { text: 'Pero, ¿usted qué opina, Dr. Molina?' } });
   await expect.poll(() => openings.length).toBe(2);
   await expect(page.locator('#live-speaker')).toHaveText('Prof. Molina');
-  expect(setups[1].systemInstruction.parts.at(-1).text).toContain('devolviéndole la palabra a Dra. Vega');
+  expect(setups[1].systemInstruction.parts.at(-1).text).toContain('le devolvés la palabra a Dra. Vega');
   expect(calls[1].history.at(-1)).toEqual({speaker:'Vos',text:'Pero, ¿usted qué opina, Dr. Molina?'});
   send(1, { outputTranscription: { text: 'Pensá en un cálculo mental. Seguís con Vega.' }, generationComplete: true });
   await expect(page.locator('#live-caption')).toContainText('cálculo mental');
@@ -344,4 +347,11 @@ test('podés pedirle su opinión a otro profe por voz y la pregunta vuelve a qui
   expect(calls.map(call=>call.character)).toEqual([0,1,0]);
   expect(calls[2].history.at(-1)).toEqual({speaker:'Prof. Molina',text:'Pensá en un cálculo mental. Seguís con Vega.'});
   expect(openings[2]).toContain('Sin volver a presentarte');
+
+  send(2, { inputTranscription: { text: 'Tobi, ¿me podés dar tu opinión?' } });
+  await expect.poll(() => openings.length).toBe(4);
+  await expect(page.locator('#live-speaker')).toHaveText('Tobi');
+  send(3, { turnComplete: true });
+  await expect.poll(() => openings.length).toBe(5);
+  await expect(page.locator('#live-speaker')).toHaveText('Dra. Vega');
 });

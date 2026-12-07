@@ -9,7 +9,7 @@ function appendTranscript(previous,chunk) {
 
 /** Voz a voz nativa. El servidor solo entrega un token de una sesión. */
 export class GeminiLiveCall {
-  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim}) {
+  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim,onTurnEnd}) {
     this.audio = audio;
     this.onState = onState;
     this.onCaption = onCaption;
@@ -17,6 +17,7 @@ export class GeminiLiveCall {
     this.onError = onError;
     this.onFeedbackState = onFeedbackState;
     this.onInterim = onInterim;
+    this.onTurnEnd = onTurnEnd;
     this.muted = false;
     this.playing = new Set();
     this.playAt = 0;
@@ -26,7 +27,7 @@ export class GeminiLiveCall {
     return Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
   }
 
-  async connect(payload,deviceId,guidance = '',opening = '') {
+  async connect(payload,deviceId,{guidance = '',opening = '',guestInstructions = ''} = {}) {
     this.closeSocket();
     const controller = new AbortController();
     this.controller = controller;
@@ -64,7 +65,9 @@ export class GeminiLiveCall {
       this.socket = socket;
       socket.binaryType = 'arraybuffer';
       const setup = session.setup;
-      if (guidance) {
+      if (guestInstructions) {
+        setup.systemInstruction = {parts:[{text:guestInstructions}]};
+      } else if (guidance) {
         const parts = setup.systemInstruction?.parts ?? [];
         setup.systemInstruction = {parts:[...parts,{text:guidance}]};
       }
@@ -167,6 +170,7 @@ export class GeminiLiveCall {
       this.turnPending = true;
       this.stopPlayback();
       this.flushLine('teacher',{partial:true});
+      this.onTurnEnd?.({interrupted:true});
       this.onState('Te está escuchando…',false);
       return;
     }
@@ -183,6 +187,7 @@ export class GeminiLiveCall {
     if (content.generationComplete || content.turnComplete) this.flushLine('teacher');
     if (content.turnComplete) {
       this.turnPending = content.interactionStatus === 'IN_PROGRESS';
+      this.onTurnEnd?.();
       if (this.ready && !this.playing.size) this.onState('Te toca. Podés hablar.',false);
     }
     this.onFeedbackState?.();

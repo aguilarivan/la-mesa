@@ -1,7 +1,7 @@
 import { createInputMeter, openMicrophone, voiceError } from './microphone.js';
 
 export class LiveCall {
-  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim}) {
+  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim,onTurnEnd}) {
     this.audio = audio;
     this.onState = onState;
     this.onCaption = onCaption;
@@ -9,10 +9,11 @@ export class LiveCall {
     this.onError = onError;
     this.onFeedbackState = onFeedbackState;
     this.onInterim = onInterim;
+    this.onTurnEnd = onTurnEnd;
     this.muted = false;
   }
 
-  async connect(payload,deviceId,guidance='',opening='') {
+  async connect(payload,deviceId,{guidance = '',opening = '',guestInstructions = ''} = {}) {
     if (!this.context && window.AudioContext) {
       this.context = new AudioContext();
       this.context.resume().catch(()=>{});
@@ -60,8 +61,14 @@ export class LiveCall {
         if (this.peer !== peer) return;
         clearTimeout(this.timeout);
         this.onState('El profe está preparando la primera pregunta.',false);
-        const request = [guidance,opening || 'Empezá con una pregunta breve.'].filter(Boolean).join(' ');
-        if (!(guidance || opening) || !this.sendText(request)) this.requestResponse();
+        if (guestInstructions) events.send(JSON.stringify({
+          type:'session.update',session:{type:'realtime',instructions:guestInstructions}
+        }));
+        else if (guidance) events.send(JSON.stringify({
+          type:'conversation.item.create',
+          item:{type:'message',role:'system',content:[{type:'input_text',text:guidance}]}
+        }));
+        if (!opening || !this.sendText(opening)) this.requestResponse();
       };
       events.onmessage = event=>{
         if (this.peer !== peer) return;
@@ -75,6 +82,7 @@ export class LiveCall {
             break;
           case 'response.done':
             this.responding = false;
+            this.onTurnEnd?.();
             break;
           case 'output_audio_buffer.started':
             this.playing = true;

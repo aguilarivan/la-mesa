@@ -44,7 +44,8 @@ export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {
 
 export function addressedExaminer(value,names) {
   const clean = removeQuotes(value).replace(/[^a-z\s]+/g,' ').replace(/\s+/g,' ').trim();
-  const opinion = '(?:que (?:opinas?|pensas?|piensas?|dices?|te parece|le parece)|cual es (?:tu|su) opinion)';
+  if (/\b(?:no (?:quiero|dije|pregunte|te pregunto)|(?:me|nos) pregunt(?:o|amos) que|dij(?:e|iste|o) que)\b/.test(clean)) return -1;
+  const opinion = '(?:que (?:opinas?|pensas?|piensas?|dices?|te parece|le parece)|cual es (?:tu|su) opinion|(?:me|nos) (?:puedes?|podes) dar (?:tu|su) opinion)';
   const title = '(?:(?:dr|dra|doctor|doctora|prof|profe|profesor|profesora|lic|licenciado|licenciada) )?';
   const direct = names.findIndex(name=>{
     const lastName = normalize(name).match(/[a-z]+$/)[0];
