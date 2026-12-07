@@ -8,7 +8,7 @@ import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false;
-let liveReview = [], liveCaptionBuffer = '';
+let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false;
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
@@ -1284,7 +1284,8 @@ function liveState(text,speaking = false) {
 function rememberLiveCaption() {
   const examiner = roster[stage.seats[stage.active]];
   if (examiner && liveCaptionBuffer.trim()) {
-    liveHistory.push({speaker:examiner.name,text:liveCaptionBuffer.trim(),partial:true});
+    liveHistory.push({speaker:examiner.name,text:liveCaptionBuffer.trim(),partial:true,feedback:awaitingLiveFeedback});
+    if (awaitingLiveFeedback) liveFeedbackRequested = awaitingLiveFeedback = false;
   }
   liveCaptionBuffer = '';
 }
@@ -1294,7 +1295,7 @@ function switchLive(slot) {
   const id = stage.seats[slot];
   const ch = roster[id];
   stage.active = slot;
-  liveFeedbackRequested = false;
+  liveFeedbackRequested = awaitingLiveFeedback = false;
   renderCast();
   $('live-speaker').textContent = ch.name;
   $('scene-caption').textContent = ch.name + ' tiene la palabra.';
@@ -1428,7 +1429,12 @@ $('connect-live').onclick = ()=>{
       if (role === 'teacher') liveCaptionBuffer = '';
       if (!text?.trim()) return;
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
-      liveHistory.push({speaker,text,partial});
+      const feedback = role === 'teacher' && awaitingLiveFeedback;
+      liveHistory.push({speaker,text,partial,feedback});
+      if (feedback) {
+        awaitingLiveFeedback = false;
+        if (partial) liveFeedbackRequested = false;
+      }
       if (role === 'student') {
         $('live-answer-preview').hidden = false;
         $('live-answer-text').textContent = text;
@@ -1454,7 +1460,7 @@ $('connect-live').onclick = ()=>{
 $('live-retry').onclick = ()=>switchLive(stage.active);
 $('live-feedback').onclick = ()=>{
   if (liveCall?.sendText('Quiero terminar el examen. Hacé una devolución oral breve: un acierto, un punto para mejorar y qué repasar de los apuntes. No hagas otra pregunta.')) {
-    liveFeedbackRequested = true;
+    liveFeedbackRequested = awaitingLiveFeedback = true;
     $('live-feedback').disabled = true;
     liveState('La mesa está preparando tu devolución.');
   }
@@ -1477,6 +1483,9 @@ $('live-mic').onclick = ()=>{
   $('live-mic').textContent = mute ? 'Reactivar micrófono' : 'Silenciar micrófono';
   $('round-label').textContent = mute ? 'MICRÓFONO SILENCIADO' : 'MICRÓFONO';
 };
+function liveLineLabel({speaker,partial,feedback}) {
+  return [speaker,feedback ? 'Devolución' : '',partial ? 'intervención parcial' : ''].filter(Boolean).join(' · ');
+}
 function endLive() {
   rememberLiveCaption();
   liveCall?.close();
@@ -1499,18 +1508,24 @@ function endLive() {
   liveReview = liveHistory.slice();
   $('review').hidden = $('review-nav').hidden = true;
   $('live-review').hidden = $('save-transcript').hidden = liveReview.length === 0;
-  $('live-review-lines').replaceChildren(...liveReview.map(({speaker,text,partial})=>{
+  $('live-review-lines').replaceChildren(...liveReview.map(({speaker,text,partial,feedback})=>{
     const line = node('li');
     line.dataset.student = speaker === 'Vos';
-    line.append(node('strong',partial ? speaker+' · intervención parcial' : speaker),node('p',text));
+    line.dataset.feedback = Boolean(feedback);
+    const label = liveLineLabel({speaker,partial,feedback});
+    line.append(node('strong',label),node('p',text));
     return line;
   }));
   liveHistory = [];
+  const review = $('live-review');
+  const feedback = [...review.querySelectorAll('[data-feedback=true]')].at(-1);
+  review.scrollTop = 0;
+  if (feedback) review.scrollTop = feedback.getBoundingClientRect().top - review.getBoundingClientRect().top - 9;
   $('title').focus({preventScroll:true});
 }
 $('save-transcript').onclick = ()=>{
   if (!liveReview.length) return;
-  const transcript = liveReview.map(({speaker,text,partial})=>speaker+(partial ? ' · intervención parcial' : '')+'\n'+text).join('\n\n');
+  const transcript = liveReview.map(line=>liveLineLabel(line)+'\n'+line.text).join('\n\n');
   const url = URL.createObjectURL(new Blob([transcript],{type:'text/plain;charset=utf-8'}));
   const link = node('a');
   link.href = url;

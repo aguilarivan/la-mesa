@@ -112,12 +112,15 @@ test('envía audio en vivo y conserva el contexto entre profes', async ({ page }
   await feedback.click();
   await expect.poll(()=>calls.some(message=>message.realtimeInput?.text?.includes('un acierto'))).toBe(true);
   await expect(feedback).toBeDisabled();
+  send({outputTranscription:{text:'Buen ejemplo. Repasá la capacidad limitada.'},generationComplete:true,turnComplete:true});
+  await expect(page.locator('#live-caption')).toContainText('Repasá la capacidad limitada.');
   await page.getByRole('button',{name:'Terminar',exact:true}).click();
   await expect(page.locator('#result-title')).toHaveText('Terminó la charla');
   const transcript = page.getByRole('region',{name:'Transcripción del oral'});
   await expect(page.getByRole('button',{name:'Descargar transcripción'})).toBeInViewport({ ratio: 1 });
   await expect(transcript).toContainText('Sirve para retener información mientras calculo.');
   await expect(transcript).toContainText('Dame un ejemplo distinto.');
+  await expect(transcript.locator('[data-feedback=true]')).toContainText('Prof. Molina · Devolución');
   await expect(transcript).toContainText('Dra. Vega · intervención parcial');
   const downloadReady = page.waitForEvent('download');
   await page.getByRole('button',{name:'Descargar transcripción'}).click();

@@ -808,6 +808,7 @@ dialog > .voice-note, dialog > form { margin-top: 12px; }
   border-radius: 7px;
   background: var(--surface);
 }
+.live-review li[data-feedback=true] { border-color: var(--gold-dark); background: #302418; }
 .live-review li[data-student=true] { border-color: #40553d; background: #182018; }
 .live-review strong { color: var(--gold); font-size: 12px; }
 .live-review li[data-student=true] strong { color: #bacab3; }
