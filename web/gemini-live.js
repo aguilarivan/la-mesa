@@ -143,9 +143,21 @@ export class GeminiLiveCall {
       const transcript = content.inputTranscription;
       this.student = appendTranscript(this.student,transcript.text);
       // Las transcripciones del alumno llegan independientemente del turno del profe.
-      if (transcript.finished !== false) this.flushLine('student');
+      if (transcript.finished !== false && this.student.trim()) {
+        if (!this.turnPending) {
+          clearTimeout(this.awaitingResponseTimer);
+          this.awaitingResponseTimer = setTimeout(()=>{
+            this.turnPending = false;
+            this.onFeedbackState?.();
+          },8000);
+        }
+        this.turnPending = true;
+        this.flushLine('student');
+      }
       if (!this.ready) return;
     }
+    if (content.interrupted || content.outputTranscription || content.modelTurn ||
+        content.generationComplete || content.turnComplete) clearTimeout(this.awaitingResponseTimer);
     if (content.interrupted) {
       this.turnPending = true;
       this.stopPlayback();
@@ -260,6 +272,7 @@ export class GeminiLiveCall {
 
   closeSocket() {
     clearTimeout(this.openingTimer);
+    clearTimeout(this.awaitingResponseTimer);
     clearTimeout(this.timeout);
     this.controller?.abort();
     this.ready = false;

@@ -206,6 +206,10 @@ test('Vega marca un «creo» y una falta de respeto cierra la voz al instante', 
   await answerRequest(page, '/ai/live/gemini', route => route.fulfill({ json: { token: 'auth_tokens/ficticio', setup: { model: 'models/gemini-4-live' } } }));
   let session;
   const opening = [];
+  const rebukes = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/audio/vega-creo.mp3')) rebukes.push(request.url());
+  });
   await page.routeWebSocket(url => url.hostname === 'generativelanguage.googleapis.com', route => {
     session = route;
     route.onMessage(raw => {
@@ -220,15 +224,28 @@ test('Vega marca un «creo» y una falta de respeto cierra la voz al instante', 
   await expect.poll(() => opening[0] || '').toContain('«creo que»');
   const send = serverContent => session.send(JSON.stringify({ serverContent }));
 
+  send({ turnComplete: true });
   send({ inputTranscription: { text: 'Creo que es una memoria limitada.' } });
   await expect(page.locator('#live-rebuke')).toContainText('¿Cómo que creés?');
   await expect(page.locator('#pressure-value')).toHaveText('26%');
+  await expect(page.getByRole('button', { name: 'Pedir devolución' })).toBeDisabled();
+  expect(rebukes).toHaveLength(0);
+  send({ outputTranscription: { text: '¿Cómo que creés? Es un examen final.' }, turnComplete: true });
+  await expect(page.getByRole('button', { name: 'Pedir devolución' })).toBeEnabled();
+  expect(rebukes).toHaveLength(0);
 
   send({ inputTranscription: { text: 'El personaje dijo «sos una idiota».' } });
   await expect(page.locator('#live-answer-text')).toContainText('El personaje dijo');
   await expect(page.locator('#verdict')).toBeHidden();
 
+  send({ inputTranscription: { text: 'Callate la boca es una oración imperativa.' } });
+  await expect(page.locator('#live-answer-text')).toContainText('oración imperativa');
+  await expect(page.locator('#verdict')).toBeHidden();
+
+  send({ interimInputTranscription: { text: 'Callate la boca' } });
   send({ interimInputTranscription: { text: 'Ah, pero sos una hija de puta' } });
+  await expect(page.getByRole('button', { name: 'Pedir devolución' })).toBeDisabled();
+  await expect(page.locator('#verdict')).toBeHidden();
   send({ interimInputTranscription: { text: 'Ah, pero sos una hija de puta, Vega' } });
   await expect(page.locator('#verdict')).toBeVisible();
   await expect(page.locator('#pressure-value')).toHaveText('100%');

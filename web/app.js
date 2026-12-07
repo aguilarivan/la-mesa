@@ -4,12 +4,12 @@ import { GeminiLiveCall } from './gemini-live.js';
 import { venues } from './venues.js';
 import { Recorder, SpeechPlayer } from './voice.js';
 import { example, demoCast, demoLines, sideRemarks } from './demo-content.js';
-import { classifyAnswer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
+import { classifyAnswer, insultEvidence, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, aside:-1, asideSpeaking:false, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false;
 let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false, micMeterTimer;
-let asideTurn = 0, asideTimer, queuedAside, queuedRebuke = false, tension = 0;
+let asideTurn = 0, asideTimer, queuedAside, queuedRebuke = false, interimInsult = '', tension = 0;
 const asideAudio = new Audio();
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
@@ -749,11 +749,11 @@ function recordAttempt(value,passed=false,live=false) {
   const kind = classifyAnswer(value,{passed,examiner:examiner?.name});
   const hesitant = kind === 'answer' && hedgesAnswer(value);
   consecutiveStalls = kind === 'stuck' ? consecutiveStalls+1 : 0;
-  if (kind !== 'insult') {
-    changePressure(live && kind === 'answer' && !hesitant ? -7 : answerPressure(kind,hesitant,strict));
-  }
+  const pressureDelta = live && kind === 'answer' && !hesitant ? -7 : answerPressure(kind,hesitant,strict);
+  if (kind === 'stuck' || live && kind === 'answer') changePressure(pressureDelta);
   return {
     kind,
+    pressureDelta,
     vegaHesitation:strict && hesitant,
     firstStall:kind === 'stuck' && consecutiveStalls === 1,
     failure:kind === 'insult' ? 'insult' : consecutiveStalls >= stuckLimit ? 'stuck' : tension === 100 ? 'pressure' : null
@@ -1142,7 +1142,7 @@ async function submit(passed) {
     const feedback = [attempt.vegaHesitation && !willFollow ? vegaRebuke : '',evaluatedFeedback].filter(Boolean).join(' ');
     answers.push({value,matches,feedback,evaluation,usedHint:Boolean(item.hintShown),sources:outcome?.sources || []});
     turn++;
-    if (attempt.kind === 'answer') changePressure(correctionPressure[evaluation.verdict] ?? 0);
+    if (attempt.kind === 'answer') changePressure(attempt.pressureDelta + (correctionPressure[evaluation.verdict] ?? 0));
     if (tension === 100) {
       closeExam('pressure','text');
       return;
@@ -1435,6 +1435,7 @@ function switchLive(slot) {
   const id = stage.seats[slot];
   const ch = roster[id];
   stage.active = slot;
+  interimInsult = '';
   liveFeedbackRequested = awaitingLiveFeedback = queuedRebuke = false;
   $('live-rebuke').hidden = true;
   renderCast();
@@ -1549,7 +1550,6 @@ $('connect-live').onclick = ()=>{
   liveNotes = selectedLiveMaterial().slice(0,48000);
   liveHistory = [];
   asideTurn = 0;
-  let interimInsults = 0;
   liveCaptionBuffer = '';
   $('live-answer-preview').hidden = true;
   $('live-answer-text').textContent = '';
@@ -1568,12 +1568,11 @@ $('connect-live').onclick = ()=>{
     onFeedbackState:updateLiveFeedback,
     onInterim:text=>{
       const examiner = roster[stage.seats[stage.active]]?.name;
-      if (classifyAnswer(text,{examiner}) !== 'insult') {
-        interimInsults = 0;
-        return;
-      }
+      const evidence = insultEvidence(text,examiner);
+      const repeated = evidence && evidence === interimInsult;
+      interimInsult = evidence;
       // Dos lecturas parciales coincidentes evitan cerrar por una palabra corregida por el transcriptor.
-      if (++interimInsults < 2) return;
+      if (!repeated) return;
       liveHistory.push({speaker:'Vos',text,partial:true});
       closeExam('insult','live');
     },
@@ -1595,7 +1594,7 @@ $('connect-live').onclick = ()=>{
       }
       if (role === 'student') {
         if (stage.asideSpeaking) stopAside();
-        interimInsults = 0;
+        interimInsult = '';
         $('live-answer-preview').hidden = false;
         $('live-answer-text').textContent = text;
         const attempt = recordAttempt(text,false,true);
@@ -1610,6 +1609,7 @@ $('connect-live').onclick = ()=>{
       updateLiveFeedback();
     },
     onError:(message,errorName)=>{
+      interimInsult = '';
       stopAside();
       rememberLiveCaption();
       liveState(message);

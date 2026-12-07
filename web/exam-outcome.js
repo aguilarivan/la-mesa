@@ -12,9 +12,12 @@ function normalize(text) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 }
 
-export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {
-  if (passed) return 'stuck';
-  const clean = normalize(value).replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, ' ');
+function removeQuotes(value) {
+  return normalize(value).replace(/«[^»]*»|“[^”]*”|"[^"]*"|'[^']*'/g, ' ');
+}
+
+export function insultEvidence(value, examiner = '') {
+  const clean = removeQuotes(value);
   const name = normalize(examiner).split(/\s+/).at(-1)?.replace(/[^a-z]/g, '');
   for (const sentence of clean.split(/[.!?;\n]+/)) {
     let clause = sentence.trim();
@@ -22,11 +25,20 @@ export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {
       clause = clause.slice(name.length).replace(/^,?\s+/, '');
     }
     const spoken = clause.replace(/[,¿¡:\s]+/g,' ').trim();
-    if (directInsult.test(spoken)) return 'insult';
-    if (name && spoken.endsWith(' '+name) &&
-        directInsult.test(spoken.slice(0,-name.length).trim())) return 'insult';
+    const withoutName = name && spoken.endsWith(' '+name) ? spoken.slice(0,-name.length).trim() : spoken;
+    const match = directInsult.exec(withoutName);
+    if (!match) continue;
+    const remainder = withoutName.slice(match[0].length).trim();
+    if (/^(?:es (?:lo que|una? (?:frase|oracion|expresion|insulto))|fue lo que|dijo el personaje)\b/.test(remainder)) continue;
+    return match[0];
   }
-  const plain = clean.replace(/[^a-z\s]+/g,' ').replace(/\s+/g,' ').trim();
+  return '';
+}
+
+export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {
+  if (passed) return 'stuck';
+  if (insultEvidence(value,examiner)) return 'insult';
+  const plain = removeQuotes(value).replace(/[^a-z\s]+/g,' ').replace(/\s+/g,' ').trim();
   return uncertain.test(plain) ? 'stuck' : 'answer';
 }
 

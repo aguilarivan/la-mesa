@@ -1,17 +1,18 @@
 import { createInputMeter, openMicrophone, voiceError } from './microphone.js';
 
 export class LiveCall {
-  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState}) {
+  constructor(audio,{onState,onCaption,onLine,onError,onFeedbackState,onInterim}) {
     this.audio = audio;
     this.onState = onState;
     this.onCaption = onCaption;
     this.onLine = onLine;
     this.onError = onError;
     this.onFeedbackState = onFeedbackState;
+    this.onInterim = onInterim;
     this.muted = false;
   }
 
-  async connect(payload,deviceId) {
+  async connect(payload,deviceId,guidance='') {
     if (!this.context && window.AudioContext) {
       this.context = new AudioContext();
       this.context.resume().catch(()=>{});
@@ -54,11 +55,12 @@ export class LiveCall {
         if (['failed','closed'].includes(peer.connectionState)) this.fail('Se cortó la llamada.');
       };
       let caption = '';
+      const inputTranscripts = new Map();
       events.onopen = ()=>{
         if (this.peer !== peer) return;
         clearTimeout(this.timeout);
         this.onState('El profe está preparando la primera pregunta.',false);
-        this.requestResponse();
+        if (!guidance || !this.sendText(guidance+' Empezá con una pregunta breve.')) this.requestResponse();
       };
       events.onmessage = event=>{
         if (this.peer !== peer) return;
@@ -102,7 +104,18 @@ export class LiveCall {
             this.onCaption(message.transcript || caption);
             this.onLine('teacher',message.transcript);
             break;
+          case 'conversation.item.input_audio_transcription.delta': {
+            const text = (inputTranscripts.get(message.item_id) ?? '') + message.delta;
+            inputTranscripts.set(message.item_id,text);
+            this.onInterim?.(text);
+            break;
+          }
+          case 'conversation.item.input_audio_transcription.failed':
+            inputTranscripts.delete(message.item_id);
+            this.onInterim?.('');
+            break;
           case 'conversation.item.input_audio_transcription.completed':
+            inputTranscripts.delete(message.item_id);
             this.onLine('student',message.transcript);
             break;
           case 'error':
