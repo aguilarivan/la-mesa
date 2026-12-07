@@ -7,7 +7,7 @@ import { example, demoCast, demoLines, sideRemarks } from './demo-content.js';
 import { classifyAnswer, insultEvidence, examinerClosedForDisrespect, addressedExaminer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, aside:-1, asideSpeaking:false, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
-let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false, liveGuest, guestTimer;
+let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false, liveGuest, guestTimer, studentAwaitingTeacher = false;
 let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false, micMeterTimer;
 let asideTurn = 0, asideTimer, queuedAside, queuedRebuke = false, interimInsult = '', tension = 0;
 const asideAudio = new Audio();
@@ -1452,6 +1452,7 @@ function switchLive(slot,{host,resume = false} = {}) {
   stage.active = slot;
   stage.lookAt = host ?? -1;
   interimInsult = '';
+  studentAwaitingTeacher = false;
   liveFeedbackRequested = awaitingLiveFeedback = queuedRebuke = false;
   $('live-rebuke').hidden = true;
   renderCast();
@@ -1626,7 +1627,9 @@ $('connect-live').onclick = ()=>{
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
       if (role === 'teacher' && queuedRebuke && /como que cre|examen final|sin (?:el )?creo/.test(text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,''))) queuedRebuke = false;
       const feedback = role === 'teacher' && awaitingLiveFeedback;
-      const respondsToStudent = liveHistory.at(-1)?.speaker === 'Vos';
+      const respondsToStudent = studentAwaitingTeacher;
+      if (role === 'student') studentAwaitingTeacher = true;
+      else if (!partial) studentAwaitingTeacher = false;
       liveHistory.push({speaker,text,partial,feedback});
       if (role === 'teacher' && !liveGuest && !feedback && respondsToStudent && examinerClosedForDisrespect(text)) {
         closeExam('insult','live');
