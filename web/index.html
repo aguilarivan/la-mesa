@@ -38,12 +38,11 @@
     <section class="panel" id="setup">
       <div class="material-title"><h2>Material de estudio</h2><button type="button" class="text-button" id="sample">Usar ejemplo</button></div>
       <input type="file" id="file" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden>
-      <button type="button" class="upload" id="upload"><span class="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small>PDF, TXT o Markdown · hasta 10 MB</small></span></button>
-      <label class="paste-label" for="material">O pegá el texto</label>
+      <button type="button" class="upload" id="upload"><span class="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small>Arrastrá un PDF, TXT o Markdown · hasta 10 MB</small></span></button>
+      <div class="material-meta"><label class="paste-label" for="material">O pegá el texto</label><span id="material-count" hidden></span></div>
       <textarea id="material" placeholder="Pegá acá tus apuntes…" rows="2" maxlength="200000"></textarea>
       <p class="status" id="setup-status" role="status"></p>
-      <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
-      <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
+      <button id="material-privacy" class="text-button" type="button">Privacidad y datos guardados</button>
       <div class="wizard-nav material-actions">
         <button id="watch-demo" class="secondary" type="button">Ver demo</button>
         <button id="quick-live" class="secondary" type="button">Oral rápido</button>
@@ -81,22 +80,15 @@
         <select id="focus"><option value="">Todo el material</option></select>
       </div>
       <p class="voice-note past" id="past" hidden></p>
-      <div class="wizard-nav">
-        <button id="back-rivals" class="secondary" type="button">Volver</button>
-        <div class="launch-buttons">
-          <button type="button" id="start-live" class="primary">Voz en vivo</button>
-          <button type="button" id="start" class="secondary">Practicar por texto</button>
-        </div>
-      </div>
       <p class="status" id="venue-status" role="status"></p>
-      <div class="engine">
-        <label for="profile">Voz e IA</label>
-        <select id="profile"><option value="demo">Demo sin IA</option></select>
-        <p id="profile-detail" class="profile-detail"></p>
-        <p id="profile-privacy" class="voice-note"></p>
-        <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
+      <div class="launch-buttons">
+        <button type="button" id="start-live" class="primary">Voz en vivo</button>
+        <button type="button" id="start" class="secondary">Practicar por texto</button>
       </div>
-      <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+      <div class="wizard-nav venue-utility">
+        <button id="back-rivals" class="text-button" type="button">Volver</button>
+        <button id="text-settings" class="text-button" type="button">Configurar voz e IA por texto</button>
+      </div>
     </section>
     <section class="panel demo-panel" id="demo" hidden aria-label="Demostración del oral">
       <div class="material-title"><p class="eyebrow">DEMO · CICLO DEL AGUA</p><button id="exit-demo" class="text-button" type="button">Salir</button></div>
@@ -135,11 +127,16 @@
       <h2 id="live-speaker">La mesa</h2>
       <p id="live-status" role="status"></p>
       <p id="live-caption" class="live-caption"></p>
+      <div id="live-answer-preview" class="live-answer-preview" hidden>
+        <span>Te escuché decir</span>
+        <p id="live-answer-text"></p>
+      </div>
       <audio id="live-audio" autoplay></audio>
       <div class="live-controls" aria-label="Controles de la llamada">
         <button id="enable-audio" class="secondary" type="button" hidden>Activar audio</button>
         <button id="live-mic" class="secondary" type="button" aria-pressed="false">Silenciar micrófono</button>
         <button id="live-feedback" class="secondary" type="button" disabled>Pedir devolución</button>
+        <button id="live-retry" class="primary" type="button" hidden>Reconectar</button>
       </div>
       <div id="live-rivals" class="live-rivals" aria-label="Elegí quién toma la palabra"></div>
       <p class="voice-note">Voces generadas por IA. Podés hablar aunque el profe esté hablando.</p>
@@ -162,12 +159,16 @@
       <p class="grade" id="result-grade" hidden></p>
       <p class="muted" id="result-summary"></p>
       <div id="review"></div>
+      <section id="live-review" class="live-review" aria-label="Transcripción del oral" tabindex="0" hidden>
+        <ol id="live-review-lines"></ol>
+      </section>
       <div id="review-nav" class="review-nav" hidden>
         <button id="review-prev" class="secondary" type="button">Anterior</button>
         <span id="review-count" aria-live="polite"></span>
         <button id="review-next" class="secondary" type="button">Siguiente</button>
       </div>
       <div class="result-actions">
+        <button type="button" class="secondary" id="save-transcript" hidden>Descargar transcripción</button>
         <button type="button" class="secondary" id="review-weak" hidden>Repasar lo que me costó</button>
         <button type="button" class="primary" id="restart">Preparar otra mesa</button>
       </div>
@@ -175,6 +176,26 @@
   </div>
   <footer><span>LA MESA</span><span id="ai-mode">PROTOTIPO</span></footer>
 </main>
+<dialog id="material-dialog" aria-labelledby="material-dialog-title">
+  <h2 id="material-dialog-title">Privacidad y datos guardados</h2>
+  <p class="voice-note">La Mesa guarda tus apuntes en este navegador cuando preparás una mesa. En voz en vivo, el proveedor recibe el material seleccionado y el audio después de iniciar la llamada.</p>
+      <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
+      <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
+  <p class="status" id="material-dialog-status" role="status"></p>
+  <form method="dialog"><button class="primary">Listo</button></form>
+</dialog>
+<dialog id="text-settings-dialog" aria-labelledby="text-settings-title">
+  <h2 id="text-settings-title">Voz e IA por texto</h2>
+      <div class="engine">
+        <label for="profile">Voz e IA</label>
+        <select id="profile"><option value="demo">Demo sin IA</option></select>
+        <p id="profile-detail" class="profile-detail"></p>
+        <p id="profile-privacy" class="voice-note"></p>
+        <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
+      </div>
+      <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+  <form method="dialog"><button class="primary">Listo</button></form>
+</dialog>
 <dialog id="live-dialog" aria-labelledby="live-dialog-title">
   <h2 id="live-dialog-title">Voz en vivo</h2>
   <p class="voice-note">Conversá con la mesa en tiempo real. Podés interrumpir al profe y cambiar quién pregunta durante el oral.</p>

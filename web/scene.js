@@ -402,11 +402,13 @@ if (renderer) {
   let previousSeats = '';
   let beat = -1;
   let accentTime = -10;
-  let lastFrame = 0;
+  let lastFrame = -Infinity;
   const reduce = matchMedia('(prefers-reduced-motion: reduce)');
   function frame(now) {
-    if (!mount.clientWidth) return;
+    if (document.hidden || renderer.domElement.hidden || !mount.clientWidth) return;
     const t = now/1000;
+    // La charla mantiene los movimientos rápidos. La espera se dibuja a 30 fps.
+    if (!stage.speaking && t-lastFrame < 1/30) return;
     const gazeBlend = reduce.matches ? 1 : 1-Math.exp(-Math.min(t-lastFrame,.12)*8);
     lastFrame = t;
     if (currentVenue !== stage.venue) {

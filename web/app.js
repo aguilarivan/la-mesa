@@ -8,6 +8,7 @@ import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false;
+let liveReview = [], liveCaptionBuffer = '';
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
@@ -369,7 +370,10 @@ function renderPast() {
     'La última vez te costaron «'+first.topic+'» y '+(weak.length === 2 ? '«'+second.topic+'»' : (weak.length-1)+' temas más'))+
     ': la mesa empieza por ahí.';
 }
-$('focus').onchange = renderPast;
+$('focus').onchange = ()=>{
+  examLaunchVersion++;
+  renderPast();
+};
 /** Primero lo que te costó, después lo que nunca te preguntaron y al final lo que ya sabías, desde lo más viejo. */
 function prioritize(pool) {
   const rank = source=>{
@@ -752,6 +756,7 @@ function closeExam(reason,examMode) {
   stopMic();
   stopSpeech();
   speech = null;
+  if (examMode === 'live') rememberLiveCaption();
   liveCall?.close();
   liveCall = undefined;
   liveNotes = '';
@@ -933,6 +938,11 @@ async function finish() {
 }
 let reviewPages = [], reviewIndex = 0;
 function setReview(content) {
+  $('live-review').hidden = true;
+  $('save-transcript').hidden = true;
+  $('review').hidden = false;
+  liveReview = [];
+  $('live-review-lines').replaceChildren();
   reviewIndex = 0;
   reviewPages = content.flatMap(({label,text})=>{
     const pages = [];
@@ -961,7 +971,7 @@ $('setup-steps').querySelectorAll('button').forEach(control=>{
   control.onclick = ()=>setStep(control.dataset.go);
 });
 $('to-rivals').onclick = ()=>{
-  if (!loadingMaterial && checkNotes()) setStep('rivals');
+  if (!loadingMaterial && checkNotes({live:true})) setStep('rivals');
 };
 $('back-material').onclick = ()=>setStep('material');
 $('back-rivals').onclick = ()=>setStep('rivals');
@@ -970,6 +980,11 @@ $('to-venue').onclick = ()=>{
   setStep('venue');
 };
 $('voice-help').onclick = ()=>$('voice-dialog').showModal();
+$('text-settings').onclick = ()=>$('text-settings-dialog').showModal();
+$('material-privacy').onclick = ()=>{
+  $('material-dialog-status').textContent = '';
+  $('material-dialog').showModal();
+};
 function relatedNotes(source,answer = '') {
   const query = new Set(words(source.topic+' '+answer));
   const nearby = sources.filter(item=>item!==source).map(item=>({
@@ -1120,11 +1135,19 @@ $('hint-button').onclick = ()=>{
   $('hint-button').setAttribute('aria-expanded',String(open));
 };
 $('next').onclick = ()=>advance();
+function updateMaterialControls() {
+  const material = $('material').value.trim();
+  const count = material ? material.split(/\s+/).length : 0;
+  $('material-count').hidden = count === 0;
+  $('material-count').textContent = count+' '+(count === 1 ? 'palabra' : 'palabras');
+  $('to-rivals').disabled = $('quick-live').disabled = loadingMaterial;
+}
 function setMaterial(value,label) {
   $('allow-cloud-index').checked = false;
   $('material').value = value.slice(0,200000);
   $('file-label').textContent = label;
   $('setup-status').textContent = 'Material listo.';
+  updateMaterialControls();
 }
 $('sample').onclick = ()=>{
   uploadVersion++;
@@ -1136,18 +1159,40 @@ $('material').oninput = ()=>{
   $('allow-cloud-index').checked = false;
   uploadVersion++;
   loadingMaterial = false;
-  $('to-rivals').disabled = false;
+  updateMaterialControls();
   $('file-label').textContent = 'Seleccionar archivo';
   $('setup-status').textContent = '';
 };
 $('upload').onclick = ()=>$('file').click();
-$('file').onchange = async()=>{
+$('file').onchange = ()=>{
   const file = $('file').files[0];
   $('file').value = '';
-  if (!file) return;
+  if (file) loadMaterial(file);
+};
+const upload = $('upload');
+upload.ondragover = event=>{
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'copy';
+  upload.dataset.drag = 'true';
+};
+upload.ondragleave = event=>{
+  if (!upload.contains(event.relatedTarget)) delete upload.dataset.drag;
+};
+upload.ondrop = event=>{
+  if (!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  delete upload.dataset.drag;
+  if (event.dataTransfer.files.length > 1) {
+    $('setup-status').textContent = 'Soltá un archivo por vez.';
+    return;
+  }
+  loadMaterial(event.dataTransfer.files[0]);
+};
+async function loadMaterial(file) {
   const version = ++uploadVersion;
   loadingMaterial = true;
-  $('to-rivals').disabled = true;
+  updateMaterialControls();
   $('setup-status').textContent = 'Leyendo material…';
   try {
     if (file.size > 10_000_000) throw Error('El archivo supera los 10 MB.');
@@ -1165,13 +1210,14 @@ $('file').onchange = async()=>{
   } finally {
     if (version === uploadVersion) {
       loadingMaterial = false;
-      $('to-rivals').disabled = false;
+      updateMaterialControls();
     }
   }
-};
-function checkNotes() {
-  sources = extract($('material').value);
-  if (!sources.length) {
+}
+function checkNotes({live = false} = {}) {
+  const text = $('material').value;
+  sources = extract(text);
+  if (!sources.length && !(live && /\p{L}{2,}/u.test(text))) {
     $('setup-status').textContent = 'Agregá material con contenido o probá el ejemplo.';
     return false;
   }
@@ -1182,26 +1228,29 @@ function renderSaved() {
   $('saved').hidden = !localStorage.getItem(notesKey) && !localStorage.getItem(progressKey);
 }
 $('forget').onclick = ()=>{
+  uploadVersion++;
+  loadingMaterial = false;
   $('allow-cloud-index').checked = false;
   localStorage.removeItem(notesKey);
   localStorage.removeItem(progressKey);
   progress = {};
   $('material').value = '';
   $('file-label').textContent = 'Seleccionar archivo';
-  $('setup-status').textContent = 'Se borraron los apuntes y el progreso de este navegador.';
+  $('setup-status').textContent = $('material-dialog-status').textContent = 'Se borraron los apuntes y el progreso de este navegador.';
+  updateMaterialControls();
   renderSaved();
 };
 $('clear-index').onclick = async()=>{
   const button = $('clear-index');
   button.disabled = true;
-  $('setup-status').textContent = 'Borrando los índices locales…';
+  $('material-dialog-status').textContent = 'Borrando los índices locales…';
   try {
     const response = await fetch('/rag/index',{method:'DELETE'});
     if (!response.ok) throw Error();
     collection = null;
-    $('setup-status').textContent = 'Se borraron todos los índices de apuntes del servicio local.';
+    $('material-dialog-status').textContent = 'Se borraron todos los índices de apuntes del servicio local.';
   } catch {
-    $('setup-status').textContent = 'No se pudieron borrar los índices. Verificá que el servicio local esté activo y volvé a intentar.';
+    $('material-dialog-status').textContent = 'No se pudieron borrar los índices. Verificá que el servicio local esté activo y volvé a intentar.';
   } finally {
     button.disabled = false;
   }
@@ -1212,8 +1261,8 @@ function restoreNotes() {
   setMaterial(saved.text,saved.label && saved.label !== 'Seleccionar archivo' ? saved.label : 'Tus apuntes');
   $('setup-status').textContent = 'Seguís con los apuntes de la última vez.';
 }
-function prepareNotes() {
-  if (!checkNotes()) {
+function prepareNotes(options) {
+  if (!checkNotes(options)) {
     setStep('material');
     return false;
   }
@@ -1232,8 +1281,16 @@ function liveState(text,speaking = false) {
   if (speaking && !stage.speaking) stage.beat++;
   stage.speaking = speaking;
 }
+function rememberLiveCaption() {
+  const examiner = roster[stage.seats[stage.active]];
+  if (examiner && liveCaptionBuffer.trim()) {
+    liveHistory.push({speaker:examiner.name,text:liveCaptionBuffer.trim(),partial:true});
+  }
+  liveCaptionBuffer = '';
+}
 function switchLive(slot) {
   if (!liveCall) return;
+  rememberLiveCaption();
   const id = stage.seats[slot];
   const ch = roster[id];
   stage.active = slot;
@@ -1243,6 +1300,7 @@ function switchLive(slot) {
   $('scene-caption').textContent = ch.name + ' tiene la palabra.';
   $('live-caption').textContent = '';
   $('enable-audio').hidden = true;
+  $('live-retry').hidden = true;
   $('live-mic').disabled = false;
   $('live-feedback').disabled = true;
   liveState('Conectando con '+ch.name+'…');
@@ -1252,7 +1310,10 @@ function switchLive(slot) {
     choice.disabled = i===slot;
     return choice;
   }));
-  liveCall.connect({character:id,mode,notes:liveNotes,history:liveHistory.slice(-16)});
+  const history = liveHistory.slice(-16).map(({speaker,text,partial})=>({
+    speaker,text:partial ? '(Intervención parcial) '+text : text
+  }));
+  liveCall.connect({character:id,mode,notes:liveNotes,history});
 }
 function selectedLiveMaterial() {
   return $('focus').value ? focusPool().map(source=>source.quote).join('\n') : $('material').value.trim();
@@ -1282,14 +1343,14 @@ function describeLiveProvider() {
 }
 $('live-provider').onchange = describeLiveProvider;
 $('start-live').onclick = ()=>{
-  if (!prepareNotes()) return;
+  if (!prepareNotes({live:true})) return;
   $('live-dialog-status').textContent = '';
   renderLiveDialog();
   $('live-dialog').showModal();
   loadStatus().then(()=>{ if ($('live-dialog').open) renderLiveDialog(); });
 };
 $('quick-live').onclick = ()=>{
-  if (loadingMaterial || !checkNotes()) return;
+  if (loadingMaterial || !checkNotes({live:true})) return;
   if (!stage.seats.length) {
     stage.seats = ['vega','molina','tobi'].map(id=>roster.findIndex(character=>character.id === id)).filter(id=>id >= 0);
     renderRoster();
@@ -1332,7 +1393,7 @@ $('live-setup').onsubmit = async event=>{
 };
 $('connect-live').onclick = ()=>{
   const gemini = $('live-provider').value === 'gemini';
-  if (!liveProviders().some(provider=>provider.id === $('live-provider').value) || !prepareNotes()) return;
+  if (!liveProviders().some(provider=>provider.id === $('live-provider').value) || !prepareNotes({live:true})) return;
   const supported = gemini ? GeminiLiveCall.supported() : navigator.mediaDevices?.getUserMedia && window.RTCPeerConnection;
   if (!supported) {
     $('live-dialog-status').textContent = 'Abrí La Mesa en Chrome o Edge para usar el micrófono.';
@@ -1343,6 +1404,9 @@ $('connect-live').onclick = ()=>{
   stopSpeech();
   liveNotes = selectedLiveMaterial().slice(0,48000);
   liveHistory = [];
+  liveCaptionBuffer = '';
+  $('live-answer-preview').hidden = true;
+  $('live-answer-text').textContent = '';
   $('live-audio').muted = !voice;
   $('live-mic').disabled = false;
   $('live-mic').setAttribute('aria-pressed','false');
@@ -1355,24 +1419,30 @@ $('connect-live').onclick = ()=>{
       updateLiveFeedback();
     },
     onFeedbackState:updateLiveFeedback,
-    onCaption:text=>{ $('live-caption').textContent = text.length > 280 ? '… '+text.slice(-280).replace(/^\S+\s*/,'') : text; },
-    onLine:(role,text)=>{
+    onCaption:text=>{
+      if (!text) rememberLiveCaption();
+      liveCaptionBuffer = text;
+      $('live-caption').textContent = text.length > 280 ? '… '+text.slice(-280).replace(/^\S+\s*/,'') : text;
+    },
+    onLine:(role,text,{partial = false} = {})=>{
+      if (role === 'teacher') liveCaptionBuffer = '';
       if (!text?.trim()) return;
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
-      liveHistory.push({speaker,text});
+      liveHistory.push({speaker,text,partial});
       if (role === 'student') {
+        $('live-answer-preview').hidden = false;
+        $('live-answer-text').textContent = text;
         const attempt = recordAttempt(text);
         if (attempt.failure) closeExam(attempt.failure,'live');
       }
       updateLiveFeedback();
     },
     onError:message=>{
+      rememberLiveCaption();
       liveState(message);
       $('live-mic').disabled = true;
       $('live-feedback').disabled = true;
-      const retry = $('live-rivals').children[stage.active];
-      retry.disabled = false;
-      retry.textContent = 'Reconectar con '+roster[stage.seats[stage.active]].name;
+      $('live-retry').hidden = false;
     }
   });
   const [title,,sceneStatus] = modes[mode].exam;
@@ -1381,6 +1451,7 @@ $('connect-live').onclick = ()=>{
   switchLive(0);
   $('title').focus({preventScroll:true});
 };
+$('live-retry').onclick = ()=>switchLive(stage.active);
 $('live-feedback').onclick = ()=>{
   if (liveCall?.sendText('Quiero terminar el examen. Hacé una devolución oral breve: un acierto, un punto para mejorar y qué repasar de los apuntes. No hagas otra pregunta.')) {
     liveFeedbackRequested = true;
@@ -1407,6 +1478,7 @@ $('live-mic').onclick = ()=>{
   $('round-label').textContent = mute ? 'MICRÓFONO SILENCIADO' : 'MICRÓFONO';
 };
 function endLive() {
+  rememberLiveCaption();
   liveCall?.close();
   liveCall = undefined;
   liveNotes = '';
@@ -1424,10 +1496,30 @@ function endLive() {
   $('round-label').textContent = 'REGISTRO DE LA CHARLA';
   $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
   $('result-summary').textContent = liveHistory.length ? 'Repasá las intervenciones de la mesa y tus respuestas.' : 'La sesión terminó sin una transcripción.';
-  setReview(liveHistory.map(({speaker,text})=>({label:speaker,text})));
+  liveReview = liveHistory.slice();
+  $('review').hidden = $('review-nav').hidden = true;
+  $('live-review').hidden = $('save-transcript').hidden = liveReview.length === 0;
+  $('live-review-lines').replaceChildren(...liveReview.map(({speaker,text,partial})=>{
+    const line = node('li');
+    line.dataset.student = speaker === 'Vos';
+    line.append(node('strong',partial ? speaker+' · intervención parcial' : speaker),node('p',text));
+    return line;
+  }));
   liveHistory = [];
   $('title').focus({preventScroll:true});
 }
+$('save-transcript').onclick = ()=>{
+  if (!liveReview.length) return;
+  const transcript = liveReview.map(({speaker,text,partial})=>speaker+(partial ? ' · intervención parcial' : '')+'\n'+text).join('\n\n');
+  const url = URL.createObjectURL(new Blob([transcript],{type:'text/plain;charset=utf-8'}));
+  const link = node('a');
+  link.href = url;
+  link.download = 'la-mesa-transcripcion.txt';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
 $('end-live').onclick = endLive;
 window.addEventListener('pagehide',()=>liveCall?.close());
 // Cada fragmento sale una sola vez: con pocos fragmentos, preguntan menos rivales.
@@ -1483,6 +1575,7 @@ $('start').onclick = ()=>{
 };
 $('review-weak').onclick = ()=>startExam(sources.filter(source=>weakTopics.includes(source.topic)),$('review-weak'));
 $('restart').onclick = ()=>{
+  setReview([]);
   resetOutcome();
   stopSpeech();
   stage.active = -1;
@@ -1598,5 +1691,6 @@ renderRoster();
 renderVenues();
 renderMode();
 restoreNotes();
+updateMaterialControls();
 renderSaved();
 show('setup','','','VISTA PREVIA');

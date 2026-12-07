@@ -41,8 +41,9 @@ test('activa Gemini desde Oral rápido sin guardar la clave en el navegador', as
 });
 
 test('envía audio en vivo y conserva el contexto entre profes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
   const sessions = [], calls = [];
-  let socket;
+  let socket, handshakes = 0;
   await answerRequest(page,'/ai/status',route=>route.fulfill({json:{defaultProfile:'demo',profiles:[],geminiLive:{available:true}}}));
   await answerRequest(page,'/ai/live/gemini',route=>{
     sessions.push(route.request().postDataJSON());
@@ -53,7 +54,10 @@ test('envía audio en vivo y conserva el contexto entre profes', async ({ page }
     route.onMessage(raw=>{
       const event = JSON.parse(raw);
       calls.push(event);
-      if (event.setup) route.send(JSON.stringify({setupComplete:{}}));
+      if (event.setup) {
+        handshakes++;
+        route.send(JSON.stringify({setupComplete:{}}));
+      }
     });
   });
 
@@ -81,15 +85,28 @@ test('envía audio en vivo y conserva el contexto entre profes', async ({ page }
   await expect(page.getByRole('button',{name:'Pedir devolución'})).toBeDisabled();
   send({outputTranscription:{text:'¿Y qué pasa si hacés dos cálculos a la vez?'},generationComplete:true,turnComplete:true});
   await expect(page.locator('#live-caption')).toContainText('dos cálculos');
+  await expect(page.locator('#live-answer-preview')).toContainText('Sirve para retener información mientras calculo.');
+  await expect(page.getByRole('button',{name:'Silenciar micrófono'})).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button',{name:'Pedir devolución'})).toBeEnabled();
 
-  await page.getByRole('button',{name:'Prof. Molina',exact:true}).click();
+  send({outputTranscription:{text:'Te iba a preguntar algo más.'}});
+  await expect(page.locator('#live-caption')).toContainText('Te iba a preguntar');
+  await socket.close({ code: 1011 });
+  await page.getByRole('button',{name:'Reconectar',exact:true}).click();
   await expect.poll(()=>sessions.length).toBe(2);
   expect(sessions[1]).toMatchObject({
+    character:0,
+    history:expect.arrayContaining([{speaker:'Vos',text:'Sirve para retener información mientras calculo.'}]),
+  });
+
+  await expect.poll(()=>handshakes).toBe(2);
+  await page.getByRole('button',{name:'Prof. Molina',exact:true}).click();
+  await expect.poll(()=>sessions.length).toBe(3);
+  expect(sessions[2]).toMatchObject({
     character:1,
     history:expect.arrayContaining([{speaker:'Vos',text:'Sirve para retener información mientras calculo.'}]),
   });
-  await expect.poll(()=>calls.filter(message=>message.realtimeInput?.text?.startsWith('Empezá ahora')).length).toBe(2);
+  await expect.poll(()=>handshakes).toBe(3);
   send({outputTranscription:{text:'Dame un ejemplo distinto.'},generationComplete:true,turnComplete:true});
   const feedback = page.getByRole('button',{name:'Pedir devolución'});
   await feedback.click();
@@ -97,4 +114,12 @@ test('envía audio en vivo y conserva el contexto entre profes', async ({ page }
   await expect(feedback).toBeDisabled();
   await page.getByRole('button',{name:'Terminar',exact:true}).click();
   await expect(page.locator('#result-title')).toHaveText('Terminó la charla');
+  const transcript = page.getByRole('region',{name:'Transcripción del oral'});
+  await expect(page.getByRole('button',{name:'Descargar transcripción'})).toBeInViewport({ ratio: 1 });
+  await expect(transcript).toContainText('Sirve para retener información mientras calculo.');
+  await expect(transcript).toContainText('Dame un ejemplo distinto.');
+  await expect(transcript).toContainText('Dra. Vega · intervención parcial');
+  const downloadReady = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Descargar transcripción'}).click();
+  expect((await downloadReady).suggestedFilename()).toBe('la-mesa-transcripcion.txt');
 });

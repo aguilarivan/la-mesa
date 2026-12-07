@@ -145,7 +145,7 @@ export class GeminiLiveCall {
     if (content.interrupted) {
       this.turnPending = true;
       this.stopPlayback();
-      this.flushLine('teacher');
+      this.flushLine('teacher',{partial:true});
       this.onState('Te está escuchando…',false);
       return;
     }
@@ -167,10 +167,10 @@ export class GeminiLiveCall {
     this.onFeedbackState?.();
   }
 
-  flushLine(role) {
+  flushLine(role,options) {
     const line = this[role].trim();
     this[role] = '';
-    if (line) this.onLine(role,line);
+    if (line) this.onLine(role,line,options);
   }
 
   play(encoded) {

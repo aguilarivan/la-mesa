@@ -29,8 +29,10 @@ test('elegir Nube no indexa los apuntes completos sin permiso', async ({ page })
     return route.fulfill({ json: { collection: 'a'.repeat(24) } });
   });
   const turns = await prepareSearch(page);
+  await page.getByRole('button', { name: 'Configurar voz e IA por texto' }).click();
   await expect(page.locator('#allow-cloud-index')).toBeVisible();
   await expect(page.locator('#allow-cloud-index')).not.toBeChecked();
+  await page.getByRole('dialog', { name: 'Voz e IA por texto' }).getByRole('button', { name: 'Listo' }).click();
   await page.getByRole('button', { name: 'Practicar por texto' }).click();
   await question(page);
   expect(indexCalls).toEqual([]);
@@ -50,11 +52,15 @@ test('cambiar a Local durante la indexación no arrastra la colección de Nube',
   });
   const turns = await prepareSearch(page);
   const start = page.getByRole('button', { name: 'Practicar por texto' });
+  await page.getByRole('button', { name: 'Configurar voz e IA por texto' }).click();
   await page.locator('#allow-cloud-index').check();
+  await page.getByRole('dialog', { name: 'Voz e IA por texto' }).getByRole('button', { name: 'Listo' }).click();
   await start.click();
   await expect.poll(() => indexCalls.length).toBe(1);
   expect(indexCalls[0]).toMatchObject({ profile: 'nube', allowExternal: true });
+  await page.getByRole('button', { name: 'Configurar voz e IA por texto' }).click();
   await page.locator('#profile').selectOption('local');
+  await page.getByRole('dialog', { name: 'Voz e IA por texto' }).getByRole('button', { name: 'Listo' }).click();
   resumeCloud();
   await expect(start).toBeEnabled();
   await expect(page.locator('#exam')).toBeHidden();
