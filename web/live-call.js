@@ -12,7 +12,7 @@ export class LiveCall {
     this.muted = false;
   }
 
-  async connect(payload,deviceId,guidance='') {
+  async connect(payload,deviceId,guidance='',opening='') {
     if (!this.context && window.AudioContext) {
       this.context = new AudioContext();
       this.context.resume().catch(()=>{});
@@ -60,7 +60,8 @@ export class LiveCall {
         if (this.peer !== peer) return;
         clearTimeout(this.timeout);
         this.onState('El profe está preparando la primera pregunta.',false);
-        if (!guidance || !this.sendText(guidance+' Empezá con una pregunta breve.')) this.requestResponse();
+        const request = [guidance,opening || 'Empezá con una pregunta breve.'].filter(Boolean).join(' ');
+        if (!(guidance || opening) || !this.sendText(request)) this.requestResponse();
       };
       events.onmessage = event=>{
         if (this.peer !== peer) return;

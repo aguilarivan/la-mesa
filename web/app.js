@@ -4,13 +4,18 @@ import { GeminiLiveCall } from './gemini-live.js';
 import { venues } from './venues.js';
 import { Recorder, SpeechPlayer } from './voice.js';
 import { example, demoCast, demoLines, sideRemarks } from './demo-content.js';
-import { classifyAnswer, insultEvidence, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
+import { classifyAnswer, insultEvidence, addressedExaminer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, aside:-1, asideSpeaking:false, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
-let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false;
+let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false, liveGuest;
 let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false, micMeterTimer;
 let asideTurn = 0, asideTimer, queuedAside, queuedRebuke = false, interimInsult = '', tension = 0;
 const asideAudio = new Audio();
+const vegaStyle = [
+  'Sos una examinadora incisiva. Hablá en español rioplatense con voseo, sin solemnidad. Entrá directo a la pregunta, sin elogios de relleno.',
+  'En cada respuesta examiná el contenido específico. Si evade la pregunta, volvé al punto que esquivó. Si es vaga, repetí las palabras vagas y pedí que las defina. Si se contradice, citá ambas afirmaciones y preguntale cuál sostiene. Si recita de memoria, pedile un caso concreto y que justifique por qué aplica. Si acierta, subí un nivel y poné a prueba el razonamiento.',
+  'Si arranca con «creo que», «supongo» o «me parece», podés decir «¿Cómo que creés? Estás en un examen final.» y exigir una definición justificada. Variá las reacciones, no lo insultes y hacé una sola repregunta concreta.'
+].join(' ');
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
 const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
@@ -684,7 +689,8 @@ function openTurn() {
   $('speaker').textContent = ch.name + ' · ' + role;
   $('question').textContent = question;
   $('round-label').textContent = 'PREGUNTA '+(turn+1)+' / '+questions.length;
-  $('scene-caption').textContent = ch.name + ' tiene la palabra.';
+  const hostName = liveGuest && roster[stage.seats[liveGuest.host]].name;
+  $('scene-caption').textContent = hostName ? ch.name+' interviene. Después sigue '+hostName+'.' : ch.name+' tiene la palabra.';
   $('answer').value = '';
   $('exam-status').textContent = '';
   renderAssessment(mode === 'rendir' ? null : assessment);
@@ -787,6 +793,7 @@ function closeExam(reason,examMode) {
   if (examMode === 'live') rememberLiveCaption();
   liveCall?.close();
   liveCall = undefined;
+  liveGuest = undefined;
   liveNotes = '';
   show('failure','La mesa se cierra','Escuchá la devolución final.','EXAMEN INTERRUMPIDO');
   $('round-label').textContent = ch.name;
@@ -1353,7 +1360,7 @@ function showAside(slot) {
 }
 function queueAside() {
   const seats = stage.seats.map((_,i)=>i).filter(i=>i !== stage.active);
-  if (!seats.length || queuedAside !== undefined || stage.asideSpeaking || liveFeedbackRequested || queuedRebuke) return;
+  if (liveGuest || !seats.length || queuedAside !== undefined || stage.asideSpeaking || liveFeedbackRequested || queuedRebuke) return;
   const turn = asideTurn++;
   // Comentarios ocasionales. Con tres profes, los otros dos se van alternando.
   if (turn % 2 !== 0) return;
@@ -1396,9 +1403,13 @@ function playQueuedRebuke() {
   asideAudio.play().catch(stopAside);
 }
 function updateLiveFeedback() {
+  if (liveGuest?.answered && liveCall?.feedbackReady) {
+    switchLive(liveGuest.host,{resume:true});
+    return;
+  }
   playQueuedRebuke();
   playQueuedAside();
-  $('live-feedback').disabled = !liveCall?.feedbackReady || liveFeedbackRequested || !liveHistory.some(line=>line.speaker === 'Vos');
+  $('live-feedback').disabled = Boolean(liveGuest) || !liveCall?.feedbackReady || liveFeedbackRequested || !liveHistory.some(line=>line.speaker === 'Vos');
 }
 function liveState(text,speaking = false) {
   $('live-status').textContent = text;
@@ -1428,19 +1439,21 @@ async function showLiveInputs(call) {
   if (inputs.some(device=>device.deviceId === selected)) select.value = selected;
   $('live-input-options').hidden = false;
 }
-function switchLive(slot) {
+function switchLive(slot,{host,resume = false} = {}) {
   if (!liveCall) return;
   rememberLiveCaption();
   stopAside();
   const id = stage.seats[slot];
   const ch = roster[id];
+  liveGuest = host === undefined ? undefined : {host,answered:false};
   stage.active = slot;
   interimInsult = '';
   liveFeedbackRequested = awaitingLiveFeedback = queuedRebuke = false;
   $('live-rebuke').hidden = true;
   renderCast();
   $('live-speaker').textContent = ch.name;
-  $('scene-caption').textContent = ch.name + ' tiene la palabra.';
+  const hostName = liveGuest && roster[stage.seats[liveGuest.host]].name;
+  $('scene-caption').textContent = hostName ? ch.name+' interviene. Después sigue '+hostName+'.' : ch.name+' tiene la palabra.';
   $('live-caption').textContent = '';
   $('enable-audio').hidden = true;
   $('live-retry').hidden = $('live-input-options').hidden = true;
@@ -1456,9 +1469,12 @@ function switchLive(slot) {
   const history = liveHistory.slice(-16).map(({speaker,text,partial})=>({
     speaker,text:partial ? '(Intervención parcial) '+text : text
   }));
-  const guidance = roster[id].id === 'vega' ?
-    'Durante todo el oral, si el estudiante empieza con «creo que», «supongo» o «me parece», señalá esa inseguridad de inmediato con una reacción como «¿Cómo que creés? Estás en un examen final.», y pedile que defina y justifique ese mismo concepto. Conservá el voseo y el tono incisivo.' : '';
-  liveCall.connect({character:id,mode,notes:liveNotes,history},$('live-input').value,guidance);
+  const style = ch.id === 'vega' ? vegaStyle : '';
+  const intervention = hostName ? 'El estudiante acaba de pedirte ayuda u opinión desde el historial. Sos invitado por un solo turno. Comentá el tema concreto que se estaba discutiendo en una o dos frases, usando los apuntes y tu personalidad. No saludes, no te hagas cargo del examen ni hagas otra pregunta. Cerrá devolviéndole la palabra a '+hostName+'.' : '';
+  const reopening = resume ? 'Retomá el examen que estabas tomando antes de la intervención del colega. Sin volver a presentarte ni saludar, continuá con una repregunta sobre la última respuesta académica real del estudiante. Si quedó una pregunta tuya pendiente, reformulala.' : '';
+  liveCall.connect({character:id,mode,notes:liveNotes,history},$('live-input').value,
+    [style,intervention,reopening].filter(Boolean).join(' '),
+    hostName ? 'Dá ahora esa opinión breve y devolvé la palabra.' : reopening);
 }
 function selectedLiveMaterial() {
   return $('focus').value ? focusPool().map(source=>source.quote).join('\n') : $('material').value.trim();
@@ -1549,6 +1565,7 @@ $('connect-live').onclick = ()=>{
   stopSpeech();
   liveNotes = selectedLiveMaterial().slice(0,48000);
   liveHistory = [];
+  liveGuest = undefined;
   asideTurn = 0;
   liveCaptionBuffer = '';
   $('live-answer-preview').hidden = true;
@@ -1586,6 +1603,7 @@ $('connect-live').onclick = ()=>{
       if (!text?.trim()) return;
       const speaker = role === 'teacher' ? roster[stage.seats[stage.active]].name : 'Vos';
       if (role === 'teacher' && queuedRebuke && /como que cre|examen final|sin (?:el )?creo/.test(text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,''))) queuedRebuke = false;
+      if (role === 'teacher' && liveGuest && !partial) liveGuest.answered = true;
       const feedback = role === 'teacher' && awaitingLiveFeedback;
       liveHistory.push({speaker,text,partial,feedback});
       if (feedback) {
@@ -1597,6 +1615,12 @@ $('connect-live').onclick = ()=>{
         interimInsult = '';
         $('live-answer-preview').hidden = false;
         $('live-answer-text').textContent = text;
+        const requested = liveGuest ? -1 : addressedExaminer(text,stage.seats.map(id=>roster[id].name));
+        if (requested !== -1 && requested !== stage.active && !insultEvidence(text,roster[stage.seats[stage.active]].name)) {
+          switchLive(requested,{host:stage.active});
+          return;
+        }
+        if (liveGuest && !insultEvidence(text,roster[stage.seats[stage.active]].name)) return;
         const attempt = recordAttempt(text,false,true);
         $('live-rebuke').hidden = !attempt.vegaHesitation;
         if (attempt.vegaHesitation) {
@@ -1628,7 +1652,7 @@ $('connect-live').onclick = ()=>{
   updateMicMeter();
   $('title').focus({preventScroll:true});
 };
-$('live-retry').onclick = ()=>switchLive(stage.active);
+$('live-retry').onclick = ()=>liveGuest ? switchLive(liveGuest.host,{resume:true}) : switchLive(stage.active);
 $('live-feedback').onclick = ()=>{
   if (liveCall?.sendText('Quiero terminar el examen. Hacé una devolución oral breve: un acierto, un punto para mejorar y qué repasar de los apuntes. No hagas otra pregunta.')) {
     stopAside();
@@ -1664,6 +1688,7 @@ function endLive() {
   rememberLiveCaption();
   liveCall?.close();
   liveCall = undefined;
+  liveGuest = undefined;
   liveNotes = '';
   stage.active = -1;
   stage.speaking = false;

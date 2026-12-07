@@ -42,6 +42,23 @@ export function classifyAnswer(value, { passed = false, examiner = '' } = {}) {
   return uncertain.test(plain) ? 'stuck' : 'answer';
 }
 
+export function addressedExaminer(value,names) {
+  const clean = removeQuotes(value).replace(/[^a-z\s]+/g,' ').replace(/\s+/g,' ').trim();
+  const opinion = '(?:que (?:opinas?|pensas?|piensas?|dices?|te parece|le parece)|cual es (?:tu|su) opinion)';
+  const title = '(?:(?:dr|dra|doctor|doctora|prof|profe|profesor|profesora|lic|licenciado|licenciada) )?';
+  const direct = names.findIndex(name=>{
+    const lastName = normalize(name).match(/[a-z]+$/)[0];
+    return new RegExp(
+      '\\b(?:'+opinion+' (?:(?:vos|usted|el|la) )?|(?:dale|pasale) la palabra a(?:l)? '+
+      '|quiero escuchar (?:a(?:l)? |la opinion de(?:l)? ))'+title+lastName+'\\b'
+    ).test(clean);
+  });
+  return direct !== -1 ? direct : names.findIndex(name=>{
+    const lastName = normalize(name).match(/[a-z]+$/)[0];
+    return new RegExp('\\b'+lastName+' (?:(?:y )?(?:vos|usted) )?'+opinion+'\\b').test(clean);
+  });
+}
+
 export const vegaRebuke = '¿Cómo que creés? Estás en un examen final, flaco. Decime qué es y por qué.';
 
 export function hedgesAnswer(value) {

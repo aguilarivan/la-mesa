@@ -26,10 +26,11 @@ export class GeminiLiveCall {
     return Boolean(navigator.mediaDevices?.getUserMedia && window.AudioContext && window.AudioWorkletNode);
   }
 
-  async connect(payload,deviceId,guidance = '') {
+  async connect(payload,deviceId,guidance = '',opening = '') {
     this.closeSocket();
     const controller = new AbortController();
     this.controller = controller;
+    this.opening = opening;
     try {
       if (!this.context) this.openAudio();
       this.resumeAudio().catch(()=>{
@@ -123,7 +124,7 @@ export class GeminiLiveCall {
       this.mic.port.postMessage(!this.muted);
       this.onState('El profe está preparando la primera pregunta.',false);
       this.turnPending = this.send({realtimeInput:{
-        text:'Empezá ahora. Si ya hubo intercambio, seguí desde la última respuesta. Hacé una sola pregunta.'
+        text:this.opening || 'Empezá ahora. Si ya hubo intercambio, seguí desde la última respuesta. Hacé una sola pregunta.'
       }});
       return;
     }
