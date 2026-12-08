@@ -870,3 +870,26 @@ footer {
 .panel{--pad:clamp(10px,2.15vh,22px)}
 @media(max-height:620px){.layout[data-stage=setup] .panel{--pad:7px}}
 #setup .material-actions,.venue-panel .launch-nav{bottom:calc(-1*var(--pad));margin-bottom:calc(-1*var(--pad));padding-bottom:var(--pad)}
+
+/* Rivales: los elegidos llevan el sello "En la mesa" y, cuando hay alguno, los demás se apagan. */
+.rival-bio .pick-number{position:static;display:inline-flex;align-items:center;gap:4px;width:auto;aspect-ratio:auto;margin-bottom:4px;padding:2px 8px 2px 6px;border-radius:20px;color:var(--bg);background:var(--gold);font-size:10px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;line-height:1.3}
+.rival-bio .pick-number b{font-size:11px}
+.roster button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold),0 0 14px #e8b36b40}
+.roster.has-picks button:not([aria-pressed=true]):not(:hover):not(:focus-visible) .portrait{filter:brightness(.55) saturate(.6)}
+.roster.has-picks button:not([aria-pressed=true]):not(:hover):not(:focus-visible) .rival-bio{opacity:.75}
+#selection-count{white-space:normal;text-align:center;text-wrap:balance}
+/* Un botón apagado se nota apagado. */
+.primary:disabled{opacity:.38;filter:grayscale(.6);cursor:not-allowed}
+
+/* Ejemplo dentro de la zona de carga. */
+.sample-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;color:var(--muted);font-size:13px}
+.sample-line[hidden]{display:none}
+.sample-line .secondary{padding:5px 10px;font-size:13px}
+
+/* Estados de los apuntes y de la configuración. */
+.status[data-tone=error]{color:#f2a08b}
+.status[data-tone=ok]{color:#a9d8b4}
+.settings-maintenance{margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+@media(max-width:760px){
+  .rival-bio .pick-number{margin-bottom:2px;padding:1px 6px 1px 5px;font-size:9px}
+}

@@ -269,9 +269,14 @@ function setPortrait(portrait,id) {
   portrait.style.setProperty('--row',String(id >= 6 ? 0 : Math.floor(id/3)));
   portrait.style.setProperty('--character-color','#'+roster[id].cloth.toString(16).padStart(6,'0'));
 }
+function seatCount() {
+  const seats = stage.seats.length;
+  return seats ? seats+' de 3' : 'Elegí al menos 1 rival';
+}
 function renderRoster() {
-  $('selection-count').textContent = stage.seats.length + ' de 3';
+  $('selection-count').textContent = seatCount();
   $('to-venue').disabled = !stage.seats.length;
+  $('roster').classList.toggle('has-picks',stage.seats.length > 0);
   renderSteps();
   $('roster').replaceChildren(...roster.map((ch,id)=>{
     const position = stage.seats.indexOf(id);
@@ -286,13 +291,15 @@ function renderRoster() {
     if (ch.teaches) {
       const tag = node('span','Enseña');
       tag.className = 'teaches-tag';
+      tag.title = 'En el modo Aprender, te explica antes de preguntar.';
       body.push(tag);
     }
     if (position >= 0) {
-      const badge = node('span',String(position+1));
+      const badge = node('span');
       badge.className = 'pick-number';
       badge.setAttribute('aria-hidden','true');
-      body.push(badge);
+      badge.append(node('b','✓'),node('span','En la mesa'));
+      bio.prepend(badge);
     }
     const choice = button(body,ch.name+(ch.teaches ? ', enseña' : ''),position >= 0,()=>toggleRival(id));
     choice.setAttribute('aria-description',ch.description);
@@ -308,7 +315,7 @@ function toggleRival(id) {
   if (position >= 0) stage.seats.splice(position,1);
   else if (stage.seats.length < 3) stage.seats.push(id);
   else {
-    $('selection-count').textContent = 'Mesa llena';
+    $('selection-count').textContent = 'Mesa llena: sacá a uno para sumar otro';
     return;
   }
   renderRoster();
@@ -1196,11 +1203,16 @@ $('hint-button').onclick = ()=>{
   $('hint-button').setAttribute('aria-expanded',String(open));
 };
 $('next').onclick = ()=>advance();
+/** El estado de los apuntes: rojo si hay que hacer algo, verde si quedó listo. */
+function setupStatus(text,tone = '') {
+  $('setup-status').textContent = text;
+  $('setup-status').dataset.tone = tone;
+}
 function setMaterial(value,label) {
   $('allow-cloud-index').checked = false;
   $('material').value = value.slice(0,200000);
   $('file-label').textContent = label;
-  $('setup-status').textContent = 'Material listo.';
+  setupStatus('Material listo.','ok');
   const topics = extract($('material').value).length;
   renderUpload(topics ? (topics === 1 ? '1 tema' : topics+' temas')+' · tocá para cambiar el archivo' : '');
 }
@@ -1209,6 +1221,7 @@ function renderUpload(loaded = '') {
   $('upload').classList.toggle('loaded',Boolean(loaded));
   $('upload-icon').textContent = loaded ? '✓' : '↥';
   $('file-hint').textContent = loaded || 'PDF, TXT o Markdown · hasta 10 MB';
+  $('sample-line').hidden = Boolean(loaded);
   if (!loaded) $('file-label').textContent = fileLabel;
   renderSteps();
 }
@@ -1223,7 +1236,7 @@ $('material').oninput = ()=>{
   uploadVersion++;
   loadingMaterial = false;
   $('to-rivals').disabled = false;
-  $('setup-status').textContent = '';
+  setupStatus('');
   renderUpload();
 };
 $('upload').onclick = ()=>$('file').click();
@@ -1234,7 +1247,7 @@ $('file').onchange = async()=>{
   const version = ++uploadVersion;
   loadingMaterial = true;
   $('to-rivals').disabled = true;
-  $('setup-status').textContent = 'Leyendo material…';
+  setupStatus('Leyendo material…');
   renderSteps();
   try {
     if (file.size > 10_000_000) throw Error('El archivo supera los 10 MB.');
@@ -1248,7 +1261,7 @@ $('file').onchange = async()=>{
     if (!value.trim()) throw Error('El archivo está vacío.');
     if (version === uploadVersion) setMaterial(value,file.name);
   } catch (error) {
-    if (version === uploadVersion) $('setup-status').textContent = error.message;
+    if (version === uploadVersion) setupStatus(error.message,'error');
   } finally {
     if (version === uploadVersion) {
       loadingMaterial = false;
@@ -1260,7 +1273,7 @@ $('file').onchange = async()=>{
 function checkNotes() {
   sources = extract($('material').value);
   if (!sources.length) {
-    $('setup-status').textContent = 'Agregá material con contenido o probá el ejemplo.';
+    setupStatus('Agregá material con contenido o probá el ejemplo.','error');
     return false;
   }
   save(notesKey,{text:$('material').value,label:$('file-label').textContent});
@@ -1276,20 +1289,25 @@ $('forget').onclick = ()=>{
   progress = {};
   $('material').value = '';
   renderUpload();
-  $('setup-status').textContent = 'Se borraron los apuntes y el progreso de este navegador.';
+  setupStatus('Se borraron los apuntes y el progreso de este navegador.','ok');
   renderSaved();
 };
+// Borrar los índices está en Configuración: el aviso va en el estado del diálogo.
+function indexStatus(text,tone = '') {
+  $('settings-status').textContent = text;
+  $('settings-status').dataset.tone = tone;
+}
 $('clear-index').onclick = async()=>{
   const button = $('clear-index');
   button.disabled = true;
-  $('setup-status').textContent = 'Borrando los índices locales…';
+  indexStatus('Borrando los índices locales…');
   try {
     const response = await fetch('/rag/index',{method:'DELETE'});
     if (!response.ok) throw Error();
     collection = null;
-    $('setup-status').textContent = 'Se borraron todos los índices de apuntes del servicio local.';
+    indexStatus('Se borraron todos los índices de apuntes del servicio local.','ok');
   } catch {
-    $('setup-status').textContent = 'No se pudieron borrar los índices. Verificá que el servicio local esté activo y volvé a intentar.';
+    indexStatus('No se pudieron borrar los índices. Verificá que el servicio local esté activo y volvé a intentar.','error');
   } finally {
     button.disabled = false;
   }
@@ -1298,7 +1316,7 @@ function restoreNotes() {
   const saved = readSaved(notesKey);
   if (typeof saved?.text !== 'string' || !saved.text.trim()) return;
   setMaterial(saved.text,saved.label && saved.label !== fileLabel ? saved.label : 'Tus apuntes');
-  $('setup-status').textContent = 'Seguís con los apuntes de la última vez.';
+  setupStatus('Seguís con los apuntes de la última vez.','ok');
 }
 function prepareNotes() {
   if (!checkNotes()) {
@@ -1338,7 +1356,7 @@ function switchLive(slot) {
 $('start-live').onclick = ()=>{
   if (status?.live?.available !== true || !prepareNotes()) return;
   if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
-    $('setup-status').textContent = 'Este navegador no admite llamadas con micrófono.';
+    setupStatus('Este navegador no admite llamadas con micrófono.','error');
     return;
   }
   resetOutcome();

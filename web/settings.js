@@ -81,8 +81,13 @@ export function setupSettings(host) {
   };
 }
 
+/** El aviso del diálogo: rojo si algo falló. */
+function status(text,tone = '') {
+  $('settings-status').textContent = text;
+  $('settings-status').dataset.tone = tone;
+}
 async function open(dialog) {
-  $('settings-status').textContent = '';
+  status('');
   removals = new Set();
   showAllKeys = false;
   for (const id of Object.keys(keyNames)) $('key-'+id).value = '';
@@ -100,7 +105,7 @@ async function open(dialog) {
     config = await response.json();
   } catch {
     config = null;
-    $('settings-status').textContent = 'No pude leer la configuración. ¿Está corriendo La Mesa con npm start?';
+    status('No pude leer la configuración. ¿Está corriendo La Mesa con npm start?','error');
   }
   renderModes();
 }
@@ -110,7 +115,7 @@ function go(target) {
   if (target > step && step === 1 && !checkKeys()) return;
   step = target;
   visited = Math.max(visited,step);
-  $('settings-status').textContent = '';
+  status('');
   if (step === 1) renderConnection();
   if (step === 2) renderSummary();
   renderSteps();
@@ -286,7 +291,7 @@ function checkKeys() {
     const value = $('key-'+id).value.trim();
     if (value && !pattern.test(value)) {
       $('key-'+id).setAttribute('aria-invalid','true');
-      $('settings-status').textContent = message;
+      status(message,'error');
       $('key-'+id).focus();
       return false;
     }
@@ -351,7 +356,7 @@ async function save(dialog) {
   if (region && config && region !== config.bedrockRegion) body.bedrockRegion = region;
   if (mode === 'personalizado') body.custom = chosenPieces();
   $('settings-next').disabled = true;
-  $('settings-status').textContent = 'Guardando…';
+  status('Guardando…');
   try {
     const response = await fetch('/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
     const data = await response.json().catch(()=>({}));
@@ -361,7 +366,7 @@ async function save(dialog) {
     await app.onSaved(mode);
     dialog.close();
   } catch (error) {
-    $('settings-status').textContent = error.message;
+    status(error.message,'error');
   } finally {
     $('settings-next').disabled = false;
   }

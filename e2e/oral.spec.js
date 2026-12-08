@@ -150,17 +150,27 @@ test('los pasos de la preparación muestran lo elegido y dejan ir y volver', asy
   const steps = page.locator('#setup-steps button');
   await expect(steps.nth(1)).toBeDisabled();
   await expect(steps.nth(1)).toHaveAttribute('title', 'Primero cargá tus apuntes');
-  await page.getByRole('button', { name: 'Usar ejemplo' }).click();
-  // La tarjeta confirma el material y cuántos temas encontró.
+  await page.getByRole('button', { name: 'Elegir rivales' }).click();
+  await expect(page.locator('#setup-status')).toHaveAttribute('data-tone', 'error');
+  await page.getByRole('button', { name: 'Probar con un ejemplo' }).click();
+  // La tarjeta confirma el material y cuántos temas encontró; el ejemplo ya no hace falta ofrecerlo.
   await expect(page.locator('#upload')).toHaveClass(/loaded/);
+  await expect(page.locator('#setup-status')).toHaveAttribute('data-tone', 'ok');
+  await expect(page.locator('#sample-line')).toBeHidden();
   await expect(page.locator('#file-hint')).toContainText('temas · tocá para cambiar el archivo');
   await expect(steps.nth(1)).toBeEnabled();
   await expect(steps.nth(2)).toBeDisabled();
   await page.getByRole('button', { name: 'Elegir rivales' }).click();
   await expect(steps.nth(0)).toHaveClass(/done/);
   await expect(steps.nth(0)).toContainText('Ejemplo · Ciclo del agua');
-  await page.locator('#roster button').nth(0).click();
-  await page.locator('#roster button').nth(1).click();
+  const count = page.locator('#selection-count');
+  await expect(count).toHaveText('Elegí al menos 1 rival');
+  for (const i of [0, 1, 2, 3]) await page.locator('#roster button').nth(i).click();
+  await expect(count).toHaveText('Mesa llena: sacá a uno para sumar otro');
+  await expect(page.locator('#roster button[aria-pressed=true]')).toHaveCount(3);
+  await expect(page.locator('#roster button').nth(0)).toContainText('En la mesa');
+  await page.locator('#roster button').nth(2).click();
+  await expect(count).toHaveText('2 de 3');
   await page.getByRole('button', { name: 'Elegir modo y sala' }).click();
   await expect(steps.nth(1)).toContainText('2 en la mesa');
   // Volver a los apuntes no cierra el camino: el paso 3 sigue a un toque.

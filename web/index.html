@@ -39,14 +39,14 @@
       <div class="verdict" id="verdict" hidden><h2 id="failure-title">Desaprobado</h2></div>
     </section>
     <section class="panel" id="setup">
-      <div class="material-title"><h2>Material de estudio</h2><button type="button" class="text-button" id="sample">Usar ejemplo</button></div>
+      <div class="material-title"><h2>Material de estudio</h2></div>
       <input type="file" id="file" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden>
       <button type="button" class="upload" id="upload"><span class="upload-icon" id="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small id="file-hint">PDF, TXT o Markdown · hasta 10 MB</small></span></button>
+      <p class="sample-line" id="sample-line">¿No tenés apuntes a mano? <button type="button" class="secondary" id="sample">Probar con un ejemplo</button></p>
       <label class="paste-label" for="material">O pegá el texto</label>
       <textarea id="material" placeholder="Pegá acá tus apuntes…" rows="2" maxlength="200000"></textarea>
       <p class="status" id="setup-status" role="status"></p>
       <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
-      <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
       <div class="wizard-nav material-actions">
         <button id="watch-demo" class="secondary" type="button">Ver demo</button>
         <button id="to-rivals" class="primary" type="button">Elegir rivales</button>
@@ -57,12 +57,12 @@
       <div class="roster-detail">
         <span id="rival-profile-art" class="profile-art" hidden aria-hidden="true"></span>
         <div><strong id="rival-name">Personalidad</strong>
-        <p id="rival-detail">Tocá un retrato para sumarlo a la mesa. Acá vas a ver cómo pregunta.</p></div>
+        <p id="rival-detail">Tocá un retrato para sumarlo a la mesa. Acá vas a ver cómo pregunta. Los que dicen «Enseña» te explican antes de preguntar en el modo Aprender.</p></div>
         <button id="voice-preview" class="secondary" type="button" hidden>Escuchar voz</button>
       </div>
       <div class="wizard-nav">
         <button id="back-material" class="secondary" type="button">Volver</button>
-        <span id="selection-count" role="status">0 de 3</span>
+        <span id="selection-count" role="status">Elegí al menos 1 rival</span>
         <button id="to-venue" class="primary" type="button" disabled>Elegir modo y sala</button>
       </div>
     </section>
@@ -234,6 +234,7 @@
         <h3 id="step-review-title" class="settings-lead" tabindex="-1">Así va a funcionar la mesa</h3>
         <dl id="settings-summary" class="settings-summary"></dl>
         <ul id="settings-facts" class="settings-facts"></ul>
+        <p class="settings-note settings-maintenance">La búsqueda guarda índices de tus apuntes en el servicio local. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
       </section>
     </div>
     <p id="settings-status" class="status" role="status"></p>
