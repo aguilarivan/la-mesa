@@ -15,9 +15,9 @@ npm ci
 npm start
 ```
 
-`npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa arranca en **Demo sin IA**. Para activar **Nube (OpenAI)** y **Voz en vivo**, ejecutá `npm run configurar-voz`. `npm run configurar-voz` necesita Python 3 y guarda tu [clave de la API de OpenAI](https://platform.openai.com/api-keys) en `.env` sin mostrarla. El uso de la API puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
+`npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa arranca en **Demo sin IA**. Para usar IA, tocá **⚙** (Configuración), arriba a la derecha: ahí elegís el modo (sin IA, local, OpenAI, Claude, Amazon Bedrock o personalizado) y pegás la clave que corresponda. La clave se guarda en `.env` y no se vuelve a mostrar. El uso de estas APIs puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
 
-Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario y un modo. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil. Tocá **Practicar por texto** para empezar.
+Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario y un modo. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil para este navegador. Tocá **Practicar por texto** para empezar.
 
 **Ver demo**, en el paso de los apuntes, reproduce una escena guionada sobre el ciclo del agua con voces incluidas. **Usar ejemplo** carga los apuntes de ese mismo tema para que lo practiques. Al elegir rivales, **Escuchar voz** reproduce una muestra de cada personaje.
 
@@ -52,7 +52,11 @@ Cada perfil define quién escucha tu respuesta (STT), quién arma la siguiente p
 | Nube (OpenAI) | OpenAI | OpenAI | OpenAI | Embeddings de OpenAI | Una clave de la API de OpenAI, de pago. Para la búsqueda, también el servicio local |
 | Local | Whisper | Ollama | Piper | Embeddings de Ollama | Python, el servicio local y Ollama |
 | Local + Edge | Whisper | Ollama | Edge TTS | Embeddings de Ollama | Lo mismo que Local, más internet para la voz |
+| Nube (Claude) | Dictado del navegador | Claude (Anthropic) | Voz del navegador | Palabras clave | Una clave de la API de Anthropic, de pago |
+| Amazon Bedrock (Claude) | Dictado del navegador | Claude en Bedrock | Voz del navegador | Palabras clave | Una clave de la API de Amazon Bedrock y la región |
 | Demo sin IA, por defecto | Dictado del navegador | Reglas simples | Voz del navegador | Palabras clave | Nada |
+
+**⚙ Configuración** muestra qué le falta a cada perfil, guarda las claves y el modo elegido en `.env` y arma el perfil personalizado. Los cambios se usan enseguida, sin reiniciar. Claude no transcribe, no habla ni calcula embeddings: en sus perfiles, el navegador escucha y lee las preguntas, y la mesa busca en tus apuntes por palabras clave. Con **Personalizado** podés combinar Claude con Whisper, Piper o Edge TTS.
 
 El selector marca como «incompleto» un perfil al que le falta una pieza para escuchar, preguntar o hablar, y muestra el motivo. Mientras tanto, el navegador resuelve esa pieza, o las reglas simples si falta el modelo de lenguaje. Si falta la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave. **Cómo activar cada perfil** resume estos pasos dentro de la app.
 
@@ -85,15 +89,32 @@ Igual que Local, pero la voz sale de Edge TTS, el servicio de lectura en voz alt
 La primera vez se abre en **Demo sin IA**. Podés elegir **Nube (OpenAI)** en la mesa o cambiar el valor inicial con `PROFILE`.
 
 1. Creá una [clave de la API de OpenAI](https://platform.openai.com/api-keys). El uso de la API puede generar cargos en tu cuenta.
-2. Ejecutá `npm run configurar-voz` en una terminal local. El asistente necesita Python 3 y guarda la clave en `.env` sin mostrarla. También podés copiar `.env.example` a `.env` y editarlo.
-3. Recargá La Mesa y elegí **Nube (OpenAI)**.
+2. En **⚙ Configuración**, elegí **Nube (OpenAI)**, pegá la clave y tocá **Guardar**. También podés ejecutar `npm run configurar-voz` en una terminal (necesita Python 3) o copiar `.env.example` a `.env` y editarlo.
 4. Opcional: para que la mesa busque en tus apuntes con embeddings de OpenAI, instalá el servicio local con `npm run ai:instalar` y reiniciá La Mesa con `npm start`, que lo inicia. La instalación también trae Whisper y Piper, aunque este perfil no los use. En la mesa, marcá **Enviar todos mis apuntes a OpenAI para mejorar la búsqueda** antes de empezar. Si dejás la casilla sin marcar o falta el servicio, la mesa elige los fragmentos por palabras clave.
 
-La clave también habilita **Entrar con voz en vivo**, una charla con la API Realtime por WebRTC. En esa charla podés interrumpir al profe y cambiar de personaje.
+La clave también habilita **Entrar con voz en vivo**, una charla con la API Realtime por WebRTC. En esa charla podés interrumpir al profe y cambiar de personaje. La voz en vivo solo existe con OpenAI: Claude y Bedrock no tienen voz en tiempo real.
+
+### Nube (Claude)
+
+Claude arma las preguntas y evalúa tus respuestas contra los apuntes y la rúbrica de cada personaje, con salida JSON estructurada.
+
+1. Creá una clave en la [Claude Console](https://platform.claude.com/settings/keys). El uso de la API puede generar cargos en tu cuenta.
+2. En **⚙ Configuración**, elegí **Nube (Claude)**, pegá la clave y tocá **Guardar**.
+
+Usa `claude-opus-5-5` con esfuerzo bajo, para que cada turno sea ágil. Podés cambiarlos con `ANTHROPIC_MODEL` y `CLAUDE_EFFORT` (`low`, `medium`, `high`, `xhigh` o `max`). Si Claude se niega a responder un turno, la API de Anthropic lo reintenta con otro modelo (`fallbacks: "default"`).
+
+### Amazon Bedrock (Claude)
+
+Claude dentro de tu cuenta de AWS, por el endpoint `bedrock-mantle`. Sirve para preguntar y evaluar; no tiene voz en vivo.
+
+1. Generá una [clave de la API de Amazon Bedrock](https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html) con permiso para usar Claude en la región que elijas.
+2. En **⚙ Configuración**, elegí **Amazon Bedrock (Claude)**, pegá la clave, escribí la región (por ejemplo, `us-east-1`) y tocá **Guardar**.
+
+El modelo por defecto es `anthropic.claude-opus-5-5`; se cambia con `BEDROCK_MODEL`. Las claves de corto plazo vencen a las 12 horas: si Bedrock rechaza la clave, generá otra y volvé a cargarla.
 
 ### Personalizado
 
-Desde `.env` podés combinar piezas de distintos perfiles. Por ejemplo, para transcribir con Whisper, preguntar con OpenAI y hablar con Edge TTS:
+En **⚙ Configuración**, elegí **Personalizado** y un proveedor para cada pieza. También se puede hacer desde `.env`. Por ejemplo, para transcribir con Whisper, preguntar con OpenAI y hablar con Edge TTS:
 
 ```sh
 STT_PROVIDER=whisper
@@ -102,7 +123,7 @@ TTS_PROVIDER=edge
 RAG_PROVIDER=openai
 ```
 
-`RAG_PROVIDER` acepta `keywords` (palabras clave en el navegador), `ollama` u `openai`. Con esas variables aparece el perfil **Personalizado**. Para que aparezca elegido al abrir, sumá `PROFILE=personalizado`. Los modelos y las demás opciones están en [`.env.example`](.env.example).
+`LLM_PROVIDER` acepta `rules`, `ollama`, `openai`, `anthropic` o `bedrock`. `RAG_PROVIDER` acepta `keywords` (palabras clave en el navegador), `ollama` u `openai`. Con esas variables aparece el perfil **Personalizado**. Para que aparezca elegido al abrir, sumá `PROFILE=personalizado`. Los modelos y las demás opciones están en [`.env.example`](.env.example).
 
 ### Búsqueda en tus apuntes (RAG)
 
@@ -113,13 +134,13 @@ Los mismos apuntes no se procesan dos veces: el índice de los últimos diez se 
 ## Cómo está hecho
 
 ```text
-navegador ──► API en NestJS (127.0.0.1:4173) ──┬──► OpenAI, Ollama
+navegador ──► API en NestJS (127.0.0.1:4173) ──┬──► OpenAI, Claude (Anthropic o Bedrock), Ollama
                                                └──► servicio local en Python (127.0.0.1:8001)
                                                     Whisper, Piper, Edge TTS y RAG con LangChain
 ```
 
 - `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje: cómo pregunta, enseña y evalúa, y su voz para cada proveedor.
-- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live` y `/pdf`.
+- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live`, `/pdf` y `/config`.
 - `ai-service/`: un servicio en Python con FastAPI para Whisper (faster-whisper), Piper, Edge TTS y la búsqueda en los apuntes con LangChain.
 - `scripts/`: el arranque de `npm start`, los comandos `npm run ai…` y el asistente de la clave.
 - `e2e/`: los recorridos en el navegador, con Playwright.
@@ -131,8 +152,9 @@ El navegador solo habla con la API. La API llama al servicio local y a los prove
 - **Demo sin IA**: la app no envía datos. El dictado y algunas voces del navegador, como las de Google en Chrome, funcionan en línea y envían el audio o el texto a su proveedor.
 - **Local**: el audio, los apuntes y el diálogo no salen de tu computadora. Internet solo hace falta para descargar los modelos y la voz.
 - **Local + Edge**: además, el texto de cada pregunta va a Microsoft para generar la voz.
-- **Nube**: el audio de tus respuestas, extractos de los apuntes, el diálogo y el texto de las preguntas van a OpenAI. Si autorizás la búsqueda con OpenAI antes de empezar, también van tus apuntes completos en fragmentos para calcular los embeddings. La voz en vivo envía el audio del micrófono, el material de estudio y el contexto de la charla.
-- La app no guarda audio ni transcripciones. Para no procesar dos veces los mismos apuntes, el servicio local guarda el texto y los embeddings de los últimos diez en `ai-service/data/rag/`, fuera de Git. **Borrar todos los índices locales** vacía ese caché en memoria y en disco para toda la instalación. **Borrar del navegador** elimina los apuntes y el progreso de ese navegador, que también recuerda tu perfil y modo. La clave vive en tu `.env`, fuera de Git. Si cambiás o quitás la clave de ese archivo, la API relee el valor y el cambio también se aplica a la búsqueda. Si definiste la clave como variable de entorno al arrancar, esa variable tiene prioridad.
+- **Nube (Claude)** y **Amazon Bedrock**: extractos de los apuntes, el diálogo y tus respuestas van a Anthropic o a Amazon Bedrock para armar las preguntas y evaluarte. El audio queda en el navegador.
+- **Nube (OpenAI)**: el audio de tus respuestas, extractos de los apuntes, el diálogo y el texto de las preguntas van a OpenAI. Si autorizás la búsqueda con OpenAI antes de empezar, también van tus apuntes completos en fragmentos para calcular los embeddings. La voz en vivo envía el audio del micrófono, el material de estudio y el contexto de la charla.
+- La app no guarda audio ni transcripciones. Para no procesar dos veces los mismos apuntes, el servicio local guarda el texto y los embeddings de los últimos diez en `ai-service/data/rag/`, fuera de Git. **Borrar todos los índices locales** vacía ese caché en memoria y en disco para toda la instalación. **Borrar del navegador** elimina los apuntes y el progreso de ese navegador, que también recuerda tu perfil y modo. Las claves viven en tu `.env`, fuera de Git. **⚙ Configuración** las escribe ahí y nunca las devuelve: solo informa si hay una guardada. Si cambiás o quitás una clave, la API relee el valor y el cambio también se aplica a la búsqueda. Si definiste una clave como variable de entorno al arrancar, esa variable tiene prioridad y Configuración lo avisa. Solo se puede cambiar la configuración desde la propia página en `localhost`.
 - El programa está pensado para uso local. Para ofrecerlo como servicio hacen falta controles adicionales de acceso, privacidad y consumo. Consultá [Seguridad](SECURITY.md).
 
 ## Desarrollo

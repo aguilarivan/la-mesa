@@ -4,6 +4,7 @@ import { venues } from './venues.js';
 import { Recorder, SpeechPlayer } from './voice.js';
 import { example, demoCast, demoLines } from './demo-content.js';
 import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
+import { setupSettings } from './settings.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [];
@@ -94,6 +95,18 @@ const roles = [['stt','Escucha'],['llm','Pregunta'],['tts','Habla']];
 // Opcional: sin ella, la mesa elige los fragmentos de los apuntes por palabras clave.
 const searchRole = ['rag','Busca'];
 const modeReady = loadStatus();
+setupSettings({
+  status:()=>status,
+  profileId:()=>profileId,
+  async onSaved(chosen) {
+    examLaunchVersion++;
+    profileId = chosen;
+    localStorage.setItem('la-mesa:perfil',profileId);
+    $('allow-cloud-index').checked = false;
+    aiFailed = sttFailed = ttsFailed = false;
+    await loadStatus();
+  }
+});
 async function loadStatus() {
   try {
     const response = await fetch('/ai/status');
@@ -152,7 +165,7 @@ function describeProfile() {
   const search = profile.rag;
   $('profile-privacy').textContent = [
     destinations.length ? 'Salen datos hacia: '+destinations.join(', ')+'.' : 'Todo queda en tu computadora.',
-    profile.llm?.sendsTo === 'OpenAI' && profile.llm.available ? 'Para hacerte preguntas, OpenAI recibe fragmentos de los apuntes y tus respuestas.' : '',
+    profile.llm?.sendsTo && profile.llm.available ? 'Para hacerte preguntas, '+profile.llm.sendsTo+' recibe fragmentos de los apuntes y tus respuestas.' : '',
     missing ? missing.reason+' Mientras tanto lo resuelve el navegador.' :
       search && !search.available ? search.reason+' Mientras tanto, la mesa elige los fragmentos de tus apuntes por palabras clave.' : ''
   ].filter(Boolean).join(' ');
@@ -179,8 +192,9 @@ function updateMode() {
   $('start-live').disabled = !live;
   $('start').classList.toggle('primary',!live);
   $('start').classList.toggle('secondary',live);
-  $('live-availability').hidden = !live;
-  $('live-availability').textContent = 'La voz en vivo envía apuntes y audio a OpenAI.';
+  $('live-availability').hidden = false;
+  $('live-availability').textContent = live ? 'La voz en vivo envía apuntes y audio a OpenAI.' :
+    'La voz en vivo necesita una clave de OpenAI: cargala en ⚙ Configuración. Claude y Bedrock no tienen voz en tiempo real.';
   const label = (currentProfile()?.label || 'Demo sin IA').toUpperCase();
   $('ai-mode').textContent = label+' · '+(aiFailed ? 'IA SIN CONEXIÓN, REPREGUNTAS LOCALES' : usesAi() ? 'IA CONECTADA AL ORAL' : 'REPREGUNTAS LOCALES');
   if (!recorder.recording && !mic) resetMicButton();

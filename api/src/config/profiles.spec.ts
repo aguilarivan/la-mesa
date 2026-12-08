@@ -17,11 +17,13 @@ describe('perfiles', () => {
       'local',
       'local-edge',
       'nube',
+      'claude',
+      'bedrock',
     ]);
     expect(defaultProfileId(settings, profiles)).toBe('demo');
   });
 
-  it('busca en los apuntes con el mismo proveedor que piensa', () => {
+  it('busca en los apuntes con el mismo proveedor que piensa, si tiene embeddings', () => {
     const rag = Object.fromEntries(
       availableProfiles(settingsWith({})).map((profile) => [
         profile.id,
@@ -33,6 +35,9 @@ describe('perfiles', () => {
       local: 'ollama',
       'local-edge': 'ollama',
       nube: 'openai',
+      // Claude no calcula embeddings: busca por palabras clave.
+      claude: 'keywords',
+      bedrock: 'keywords',
     });
   });
 
@@ -90,5 +95,19 @@ describe('perfiles', () => {
       [],
     );
     expect(configWarnings(settingsWith({ PROFILE: 'local' }))).toEqual([]);
+  });
+
+  it('avisa la falta de clave de Claude o de Bedrock en su perfil', () => {
+    expect(configWarnings(settingsWith({ PROFILE: 'claude' }))).toEqual([
+      expect.stringContaining('ANTHROPIC_API_KEY'),
+    ]);
+    expect(configWarnings(settingsWith({ PROFILE: 'bedrock' }))).toEqual([
+      expect.stringContaining('AWS_BEARER_TOKEN_BEDROCK'),
+    ]);
+    expect(
+      configWarnings(
+        settingsWith({ PROFILE: 'claude', ANTHROPIC_API_KEY: 'sk-ant-x' }),
+      ),
+    ).toEqual([]);
   });
 });

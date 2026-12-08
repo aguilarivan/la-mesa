@@ -13,7 +13,10 @@
 <header class="top">
   <a class="brand" href="./"><span class="seal" aria-hidden="true"><i></i><i></i><i></i></span><span>La Mesa<small>Simulador de examen oral</small></span></a>
   <div class="stages" aria-label="Etapas del examen"><span id="step-setup" class="current">Preparación</span><i></i><span id="step-exam">Examen</span><i></i><span id="step-results">Devolución</span></div>
-  <button id="sound" class="sound" type="button" aria-pressed="true">♪ <span>Voz activada</span></button>
+  <div class="top-actions">
+    <button id="sound" class="sound" type="button" aria-pressed="true">♪ <span>Voz activada</span></button>
+    <button id="settings" class="sound settings-button" type="button" data-open-settings aria-label="Configuración" title="Configuración: modo de IA y claves"><span aria-hidden="true">⚙</span></button>
+  </div>
 </header>
 <main>
   <div class="intro">
@@ -96,7 +99,10 @@
         <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
       </div>
       <p class="voice-note" id="live-availability" hidden></p>
-      <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+      <div class="engine-links">
+        <button class="text-button" type="button" data-open-settings>⚙ Configurar modo y claves</button>
+        <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+      </div>
     </section>
     <section class="panel demo-panel" id="demo" hidden aria-label="Demostración del oral">
       <div class="material-title"><p class="eyebrow">DEMO · CICLO DEL AGUA</p><button id="exit-demo" class="text-button" type="button">Salir</button></div>
@@ -178,10 +184,51 @@
     <li><strong>Demo sin IA</strong>: funciona siempre, con el dictado y la voz del navegador.</li>
     <li><strong>Local</strong>: ejecutá <code>npm run ai:instalar</code> y <code>npm run ai:voz</code>, y reiniciá con <code>npm start</code>, que inicia también el servicio local. Para las preguntas, instalá <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a> y ejecutá <code>ollama pull gemma3:4b</code>. Para buscar en tus apuntes, también <code>ollama pull bge-m3</code>.</li>
     <li><strong>Local + Edge</strong>: como Local, pero habla con Edge TTS, que necesita internet.</li>
-    <li><strong>Nube (OpenAI)</strong>: creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a> y ejecutá <code>npm run configurar-voz</code>. También habilita la voz en vivo. Para buscar en tus apuntes con embeddings, instalá además el servicio local con <code>npm run ai:instalar</code> y reiniciá con <code>npm start</code>.</li>
+    <li><strong>Nube (OpenAI)</strong>: creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a> y cargala en <strong>⚙ Configuración</strong> (o ejecutá <code>npm run configurar-voz</code>). También habilita la voz en vivo. Para buscar en tus apuntes con embeddings, instalá además el servicio local con <code>npm run ai:instalar</code> y reiniciá con <code>npm start</code>.</li>
+    <li><strong>Nube (Claude)</strong>: creá una clave en la <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a> y cargala en <strong>⚙ Configuración</strong>. Claude pregunta y evalúa; escuchan y hablan el dictado y la voz del navegador. No tiene voz en vivo.</li>
+    <li><strong>Amazon Bedrock (Claude)</strong>: generá una clave de la API de Bedrock en la consola de AWS y cargala en <strong>⚙ Configuración</strong>, con la región. Funciona como Nube (Claude), dentro de tu cuenta de AWS.</li>
   </ul>
-  <p>Después recargá La Mesa. Lo que falte en un perfil lo resuelve el navegador. Sin la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave.</p>
+  <p>Lo que guardás en Configuración queda en el archivo <code>.env</code> y se usa enseguida, sin reiniciar. Lo que falte en un perfil lo resuelve el navegador. Sin la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave.</p>
   <form method="dialog"><button class="primary">Listo</button></form>
+</dialog>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <form id="settings-form">
+    <h2 id="settings-title">Configuración</h2>
+    <fieldset class="settings-group">
+      <legend>Modo de IA</legend>
+      <div id="settings-modes" class="settings-modes"></div>
+      <div id="settings-custom" class="settings-custom" hidden>
+        <div id="settings-custom-fields" class="settings-custom-fields"></div>
+      </div>
+    </fieldset>
+    <fieldset class="settings-group">
+      <legend>Claves</legend>
+      <p class="voice-note">Se guardan en el archivo <code>.env</code> de La Mesa, en esta computadora, y no se vuelven a mostrar. El uso de estas APIs puede generar cargos en tu cuenta.</p>
+      <div class="key-field">
+        <label for="key-openai">OpenAI <span id="state-openai" class="key-state"></span></label>
+        <div class="key-row"><input id="key-openai" type="password" autocomplete="off" spellcheck="false"><button id="forget-openai" class="text-button" type="button">Borrar</button></div>
+        <small><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Crear una clave</a> · Perfil Nube (OpenAI) y voz en vivo.</small>
+      </div>
+      <div class="key-field">
+        <label for="key-anthropic">Anthropic (Claude) <span id="state-anthropic" class="key-state"></span></label>
+        <div class="key-row"><input id="key-anthropic" type="password" autocomplete="off" spellcheck="false"><button id="forget-anthropic" class="text-button" type="button">Borrar</button></div>
+        <small><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Crear una clave</a> · Perfil Nube (Claude).</small>
+      </div>
+      <div class="key-field">
+        <label for="key-bedrock">Amazon Bedrock <span id="state-bedrock" class="key-state"></span></label>
+        <div class="key-row"><input id="key-bedrock" type="password" autocomplete="off" spellcheck="false"><button id="forget-bedrock" class="text-button" type="button">Borrar</button></div>
+        <label for="bedrock-region" class="region-label">Región</label>
+        <input id="bedrock-region" type="text" autocomplete="off" spellcheck="false" placeholder="us-east-1">
+        <small><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html" target="_blank" rel="noopener noreferrer">Generar una clave de la API de Bedrock</a> · Perfil Amazon Bedrock (Claude).</small>
+      </div>
+    </fieldset>
+    <p id="settings-live" class="voice-note"></p>
+    <p id="settings-status" class="status" role="status"></p>
+    <div class="wizard-nav">
+      <button id="settings-cancel" class="secondary" type="button">Cancelar</button>
+      <button id="settings-save" class="primary" type="submit">Guardar</button>
+    </div>
+  </form>
 </dialog>
 </body>
 </html>

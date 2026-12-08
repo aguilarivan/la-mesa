@@ -4,11 +4,13 @@
 
 Para avisar de una vulnerabilidad, usá **Report a vulnerability** en la pestaña [Security](https://github.com/aguilarivan/la-mesa/security). Incluí la versión o el commit, una descripción y los pasos mínimos con datos ficticios. Evitá publicar el detalle o adjuntar credenciales en un issue público.
 
-Si una clave tuya se expone, revocala en OpenAI, generá otra y actualizá tu `.env`. Revisá también el consumo de tu cuenta.
+Si una clave tuya se expone, revocala en OpenAI, en la Claude Console o en AWS, según corresponda, generá otra y cargala de nuevo en **⚙ Configuración** o en tu `.env`. Revisá también el consumo de tu cuenta.
 
 ## Uso local
 
-La API escucha en `127.0.0.1`, acepta solo los hosts `127.0.0.1` y `localhost` y rechaza las solicitudes de escritura que llegan desde otro origen. Sirve los archivos de `web/` y Three.js con una política de seguridad de contenido (CSP) estricta, y limita el tamaño de cada pedido. La clave se lee desde el entorno o desde `.env` y viaja solo a OpenAI, o al servidor que indique `OPENAI_BASE_URL`.
+La API escucha en `127.0.0.1`, acepta solo los hosts `127.0.0.1` y `localhost` y rechaza las solicitudes de escritura que llegan desde otro origen. Sirve los archivos de `web/` y Three.js con una política de seguridad de contenido (CSP) estricta, y limita el tamaño de cada pedido. Las claves se leen desde el entorno o desde `.env`. Cada una viaja solo a su proveedor: OpenAI (o `OPENAI_BASE_URL`), Anthropic (o `ANTHROPIC_BASE_URL`) y el endpoint `bedrock-mantle` de la región de AWS elegida.
+
+**⚙ Configuración** escribe las claves en `.env` con `POST /config`. Esa ruta acepta solo JSON desde la propia página, valida el formato de cada clave, no escribe a través de un enlace simbólico y crea el archivo legible solo por su dueño. `GET /config` informa si hay una clave guardada, nunca su valor. Como cualquiera que abra La Mesa en esa computadora puede cambiar las claves, no la dejes abierta en una computadora compartida.
 
 El servicio local en Python también escucha solo en `127.0.0.1`, acepta solo esos hosts y no habilita CORS. El navegador no se comunica con él: todo pasa por la API. No expongas ninguno de los dos puertos a la red. Para calcular embeddings, el servicio lee la clave del mismo `.env` y la usa solo con OpenAI o con el servidor de `OPENAI_BASE_URL`. Si falla, el registro anota el tipo de error, no su mensaje.
 

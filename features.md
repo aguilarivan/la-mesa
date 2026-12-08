@@ -55,6 +55,7 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ Protección básica contra instrucciones dentro de los apuntes (prompt injection)
 - ✅ Respaldo sin IA: repreguntas por reglas simples
 - ✅ Proveedor de LLM **nube** (OpenAI, salida con esquema JSON) y **local** (Ollama, con `format` de esquema)
+- ✅ Proveedor de LLM **Claude**, con clave de Anthropic o de Amazon Bedrock (SDK oficial, salidas estructuradas con el esquema del turno)
 - ✅ **Explicación**: en Aprender, el personaje presenta un fragmento de los apuntes en tres a cinco frases. Sin IA, lee el fragmento con su introducción (`intro`).
 - ✅ **Comprobación**: pregunta sobre lo que acaba de explicar y corrige la respuesta antes del fragmento siguiente
 - ✅ Modos de sesión:
@@ -94,18 +95,22 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 
 ## 7. Configuración de modos
 
-Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto es `nube` (OpenAI); se cambia con `PROFILE` en `.env` y cada estudiante lo puede cambiar desde la interfaz.
+Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto es `demo`; se cambia con `PROFILE` en `.env` y cada estudiante lo puede cambiar desde la interfaz.
 
 | Perfil | STT | LLM | TTS | RAG | Internet | Costo |
 |---|---|---|---|---|---|---|
-| `nube` (por defecto) | OpenAI | OpenAI | OpenAI TTS | Embeddings de OpenAI | Sí | De pago por uso |
+| `nube` | OpenAI | OpenAI | OpenAI TTS | Embeddings de OpenAI | Sí | De pago por uso |
 | `local` | faster-whisper | Ollama | Piper | Embeddings de Ollama | Solo para descargar modelos | Gratis (requiere buena CPU o GPU) |
 | `local-edge` | faster-whisper | Ollama | Edge TTS | Embeddings de Ollama | Sí (TTS) | Gratis |
-| `demo` | Navegador | Reglas | Navegador | Palabras clave | Según el navegador | Gratis |
+| `claude` | Navegador | Claude (Anthropic) | Navegador | Palabras clave | Sí | De pago por uso |
+| `bedrock` | Navegador | Claude en Amazon Bedrock | Navegador | Palabras clave | Sí | De pago por uso (AWS) |
+| `demo` (por defecto) | Navegador | Reglas | Navegador | Palabras clave | Según el navegador | Gratis |
 | `personalizado` | `STT_PROVIDER` | `LLM_PROVIDER` | `TTS_PROVIDER` | `RAG_PROVIDER` | Según la combinación | Según la combinación |
 | Voz en vivo | OpenAI Realtime (voz a voz) | — | — | — | Sí | El más caro |
 
 - ✅ Variables `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER`, `RAG_PROVIDER` y `PROFILE`, con aviso al arrancar si hay valores mal escritos
+- ✅ **⚙ Configuración** en la interfaz: modo de IA, perfil personalizado y claves de OpenAI, Anthropic y Amazon Bedrock. Se guardan en `.env` (`/config`) y se usan sin reiniciar; las claves nunca vuelven al navegador.
+- ⬜ Probar la clave al guardarla (hoy solo se valida el formato; un error aparece en el primer turno)
 - ✅ `/ai/status` informa qué proveedores están disponibles y, si falta algo, cómo activarlo
 - ✅ Interfaz para elegir el perfil y avisar qué datos salen de la computadora
 - 🟡 Modelo por proveedor: se elige en `.env` (`OPENAI_MODEL`, `OLLAMA_MODEL`, `OPENAI_EMBED_MODEL`, `OLLAMA_EMBED_MODEL`, `WHISPER_MODEL`, `PIPER_VOICE`…), todavía no desde la interfaz

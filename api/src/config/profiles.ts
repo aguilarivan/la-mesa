@@ -1,7 +1,14 @@
 import type { Settings } from './settings.service.js';
 
 export const sttIds = ['browser', 'whisper', 'openai'] as const;
-export const llmIds = ['rules', 'ollama', 'openai'] as const;
+/** anthropic: Claude con clave de Anthropic. bedrock: Claude en Amazon Bedrock. */
+export const llmIds = [
+  'rules',
+  'ollama',
+  'openai',
+  'anthropic',
+  'bedrock',
+] as const;
 export const ttsIds = ['browser', 'piper', 'edge', 'openai'] as const;
 /** keywords: el navegador elige los apuntes relacionados por palabras clave. */
 export const ragIds = ['keywords', 'ollama', 'openai'] as const;
@@ -56,6 +63,23 @@ export const presets: readonly Profile[] = [
     llm: 'openai',
     tts: 'openai',
     rag: 'openai',
+  },
+  // Claude no escucha ni habla: el navegador dicta y lee las preguntas.
+  {
+    id: 'claude',
+    label: 'Nube (Claude)',
+    stt: 'browser',
+    llm: 'anthropic',
+    tts: 'browser',
+    rag: 'keywords',
+  },
+  {
+    id: 'bedrock',
+    label: 'Amazon Bedrock (Claude)',
+    stt: 'browser',
+    llm: 'bedrock',
+    tts: 'browser',
+    rag: 'keywords',
   },
 ];
 
@@ -117,9 +141,21 @@ export function configWarnings(settings: Settings): string[] {
     [preferred.stt, preferred.llm, preferred.tts, preferred.rag].includes(
       'openai',
     );
+  const fallback =
+    'Mientras tanto se usan el navegador y las repreguntas por reglas.';
   if (usesOpenAi && !settings.openai.key) {
     warnings.push(
-      `El perfil «${preferred.label}» usa OpenAI y falta OPENAI_API_KEY: ejecutá «npm run configurar-voz». Mientras tanto se usan el navegador y las repreguntas por reglas.`,
+      `El perfil «${preferred.label}» usa OpenAI y falta OPENAI_API_KEY: cargala en Configuración (⚙) o ejecutá «npm run configurar-voz». ${fallback}`,
+    );
+  }
+  if (preferred?.llm === 'anthropic' && !settings.anthropic.key) {
+    warnings.push(
+      `El perfil «${preferred.label}» usa Claude y falta ANTHROPIC_API_KEY: cargala en Configuración (⚙). ${fallback}`,
+    );
+  }
+  if (preferred?.llm === 'bedrock' && !settings.bedrock.token) {
+    warnings.push(
+      `El perfil «${preferred.label}» usa Amazon Bedrock y falta AWS_BEARER_TOKEN_BEDROCK: cargala en Configuración (⚙). ${fallback}`,
     );
   }
   return warnings;

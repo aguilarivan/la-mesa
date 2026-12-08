@@ -22,6 +22,7 @@ export function configureApp(
   // Hasta 200.000 caracteres de apuntes para indexar.
   app.use('/rag', jsonBody('1mb'));
   app.use('/tts', jsonBody('16kb'));
+  app.use('/config', jsonBody('16kb'));
   app.use(
     '/stt',
     binaryBody({
