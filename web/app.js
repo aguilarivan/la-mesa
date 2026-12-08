@@ -839,30 +839,105 @@ async function requestSummary(done) {
     return null;
   }
 }
-function summaryPages({comment,suggestions},topics) {
+// La devolución va completa en un solo recorrido: primero el resumen, después cada pregunta.
+function reviewSummary({comment,suggestions},topics) {
+  const section = node('section');
+  section.className = 'review-summary';
+  section.append(node('h3','Comentario de la mesa'),node('p',comment));
   const good = topics.filter(topic=>topic.ok).map(topic=>topic.topic);
-  const review = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
-  return [
-    {label:'Comentario de la mesa',text:comment},
-    ...(good.length ? [{label:'Dominaste',text:good.join('\n')}] : []),
-    ...(review.length ? [{label:'Para repasar',text:review.join('\n')}] : []),
-    ...(suggestions.length ? [{label:'Sugerencias',text:suggestions.map(item=>'• '+item).join('\n')}] : [])
-  ];
+  const weak = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
+  const groups = [['Dominaste',good,'good'],['Para repasar',weak,'weak']].filter(([,list])=>list.length);
+  if (groups.length) {
+    const columns = node('div');
+    columns.className = 'review-topics';
+    columns.append(...groups.map(([label,list,kind])=>{
+      const group = node('div');
+      const items = node('ul');
+      items.className = 'topic-chips';
+      items.dataset.kind = kind;
+      items.append(...list.map(topic=>node('li',topic)));
+      group.append(node('h4',label),items);
+      return group;
+    }));
+    section.append(columns);
+  }
+  if (suggestions.length) {
+    const list = node('ul');
+    list.className = 'review-suggestions';
+    list.append(...suggestions.map(item=>node('li',item)));
+    section.append(node('h4','Sugerencias'),list);
+  }
+  return section;
 }
-function answerPages({item,answer}) {
+function reviewAnswer({item,answer},index) {
   const {evaluation} = answer;
-  const criteria = evaluation.criteria?.map((met,i)=>(met ? '✓ ' : '✗ ')+item.ch.rubric[i]).join('\n');
-  const detail = [answer.feedback,evaluation.missing && 'Te faltó: '+evaluation.missing,criteria].filter(Boolean).join('\n');
-  return [
-    ...(item.explanation ? [{label:item.ch.name+' · Explicación',text:item.explanation}] : []),
-    {label:item.ch.name+' · Pregunta',text:item.question},
-    {label:'Tu respuesta'+(answer.usedHint ? ' · con pista' : ''),text:answer.value || 'Sin respuesta.'},
-    {label:'Evaluación · '+verdictLabel(evaluation),text:detail || 'Pasaste la pregunta.'},
-    {label:'Extracto de tus apuntes',text:item.source.quote},
-    ...consultedPages(item,answer)
-  ];
+  const card = node('li');
+  card.className = 'review-item';
+  const header = node('header');
+  const chip = node('span',verdictLabel(evaluation));
+  chip.className = 'verdict-chip';
+  chip.dataset.verdict = evaluation.verdict;
+  header.append(node('span',String(index+1)),node('strong',item.ch.name),chip);
+  header.firstChild.className = 'review-number';
+  card.append(header);
+  if (item.explanation) {
+    const explanation = node('p',item.explanation);
+    explanation.className = 'review-explanation';
+    card.append(explanation);
+  }
+  const question = node('p',item.question);
+  question.className = 'review-question';
+  card.append(question);
+  const reply = node('div');
+  reply.className = 'review-answer';
+  reply.append(node('span','Tu respuesta'+(answer.usedHint ? ' · con pista' : '')),node('p',answer.value || 'Sin respuesta.'));
+  card.append(reply);
+  const verdict = node('div');
+  verdict.className = 'review-evaluation';
+  if (answer.feedback) verdict.append(node('p',answer.feedback));
+  if (evaluation.missing) verdict.append(node('p','Te faltó: '+evaluation.missing));
+  if (evaluation.criteria?.length) {
+    const criteria = node('ul');
+    criteria.className = 'review-criteria';
+    criteria.append(...evaluation.criteria.map((met,i)=>{
+      const entry = node('li',item.ch.rubric[i]);
+      entry.dataset.met = String(Boolean(met));
+      return entry;
+    }));
+    verdict.append(criteria);
+  }
+  if (!verdict.childElementCount) verdict.append(node('p','Pasaste la pregunta.'));
+  card.append(verdict);
+  const source = node('details');
+  source.className = 'review-source';
+  const consulted = consultedPages(item,answer);
+  source.append(node('summary','Según tus apuntes'),node('blockquote',item.source.quote),
+    ...(consulted.length ? [node('p','También consultó:'),...consulted.map(page=>node('blockquote',page.text))] : []));
+  card.append(source);
+  return card;
 }
-// Hasta dos fragmentos más que encontró la búsqueda en los apuntes, cada uno en su página.
+function renderReview(summary,topics,done) {
+  const box = $('review');
+  const scroll = box.scrollTop;
+  const answers = node('ol');
+  answers.className = 'review-answers';
+  answers.append(...done.map(reviewAnswer));
+  box.replaceChildren(reviewSummary(summary,topics),...(done.length ? [node('h3','Tus respuestas'),answers] : []));
+  box.scrollTop = scroll;
+}
+// La transcripción de la voz en vivo, como una conversación.
+function renderTranscript(history) {
+  const list = node('ol');
+  list.className = 'review-transcript';
+  list.append(...history.map(({speaker,text})=>{
+    const line = node('li');
+    line.append(node('strong',speaker),node('p',text));
+    return line;
+  }));
+  $('review').replaceChildren(...(history.length ? [list] : []));
+  $('review').scrollTop = 0;
+}
+// Hasta dos fragmentos más que encontró la búsqueda en los apuntes.
 function consultedPages(item,answer) {
   const sources = answer.sources?.length ? answer.sources : item.sources || [];
   const start = item.source.quote.slice(0,60);
@@ -911,13 +986,8 @@ async function finish() {
     (byRules ? ' Sin IA, la evaluación compara tus palabras con las de tus apuntes.' : '');
   $('result-summary').textContent = base;
   const version = ++summaryVersion;
-  // Cuando llega el comentario de la IA, se reemplaza sin mover la página que se está leyendo.
-  const render = (summary,keepPage)=>{
-    const index = keepPage ? reviewIndex : 0;
-    setReview([...summaryPages(summary,topics),...done.flatMap(answerPages)]);
-    reviewIndex = Math.min(index,reviewPages.length-1);
-    renderReview();
-  };
+  // Cuando llega el comentario de la IA, se reemplaza sin mover lo que se está leyendo.
+  const render = summary=>renderReview(summary,topics,done);
   // Quien preside la mesa, en la primera silla, lee el comentario.
   const read = ({comment,suggestions})=>{
     stage.active = 0;
@@ -927,7 +997,8 @@ async function finish() {
     if (voice) speak();
   };
   const local = localSummary(done,topics);
-  render(local,false);
+  $('review').scrollTop = 0;
+  render(local);
   if (!usesAi() || !answered) {
     read(local);
     return;
@@ -936,35 +1007,9 @@ async function finish() {
   const summary = await requestSummary(done);
   if (version !== summaryVersion || $('results').hidden) return;
   $('result-summary').textContent = base;
-  if (summary) render(summary,true);
+  if (summary) render(summary);
   read(summary || local);
 }
-let reviewPages = [], reviewIndex = 0;
-function setReview(content) {
-  reviewIndex = 0;
-  reviewPages = content.flatMap(({label,text})=>{
-    const pages = [];
-    let rest = text.trim();
-    while (rest) {
-      const boundary = rest.length > 260 ? rest.lastIndexOf(' ',260) : rest.length;
-      const split = boundary > 30 ? boundary : Math.min(rest.length,260);
-      pages.push({label,text:rest.slice(0,split)});
-      rest = rest.slice(split).trimStart();
-    }
-    return pages;
-  });
-  renderReview();
-}
-function renderReview() {
-  const page = reviewPages[reviewIndex];
-  $('review').replaceChildren(...(page ? [node('h3',page.label),node('p',page.text)] : []));
-  $('review-nav').hidden = reviewPages.length < 2;
-  $('review-count').textContent = (reviewIndex+1)+' / '+reviewPages.length;
-  $('review-prev').disabled = reviewIndex === 0;
-  $('review-next').disabled = reviewIndex >= reviewPages.length-1;
-}
-$('review-prev').onclick = ()=>{ reviewIndex--; renderReview(); };
-$('review-next').onclick = ()=>{ reviewIndex++; renderReview(); };
 $('setup-steps').querySelectorAll('button').forEach(control=>{
   control.onclick = ()=>setStep(control.dataset.go);
 });
@@ -1331,7 +1376,7 @@ function endLive() {
   $('round-label').textContent = 'REGISTRO DE LA CHARLA';
   $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
   $('result-summary').textContent = liveHistory.length ? 'La transcripción se genera durante la llamada.' : 'La sesión terminó sin una transcripción.';
-  setReview(liveHistory.map(({speaker,text})=>({label:speaker,text})));
+  renderTranscript(liveHistory);
   liveHistory = [];
   $('title').focus({preventScroll:true});
 }

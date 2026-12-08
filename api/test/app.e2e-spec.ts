@@ -374,13 +374,19 @@ describe('POST /rag/index', () => {
 
   it('pide permiso antes de indexar con OpenAI', async () => {
     await start({ OPENAI_API_KEY: 'sk-test' });
-    await api().post('/rag/index').send({ profile: 'nube', text: notes }).expect(400);
+    await api()
+      .post('/rag/index')
+      .send({ profile: 'nube', text: notes })
+      .expect(400);
     expect(http.calls).toHaveLength(0);
   });
 
   it('borra los índices en el servicio local desde el mismo origen', async () => {
     await start({}, () => new Response(null, { status: 204 }));
-    await api().delete('/rag/index').set('Origin', 'http://evil.example').expect(403);
+    await api()
+      .delete('/rag/index')
+      .set('Origin', 'http://evil.example')
+      .expect(403);
     expect(http.calls).toHaveLength(0);
     await api().delete('/rag/index').expect(204);
     expect(http.calls[0]).toMatchObject({
@@ -406,7 +412,11 @@ describe('POST /rag/index', () => {
     );
     const response = await api()
       .post('/rag/index')
-      .send({ profile: 'nube', text: 'Memoria episódica. '.repeat(10_000), allowExternal: true });
+      .send({
+        profile: 'nube',
+        text: 'Memoria episódica. '.repeat(10_000),
+        allowExternal: true,
+      });
     expect(response.status).toBe(200);
   });
 
@@ -638,6 +648,10 @@ describe('POST /ai/live', () => {
     const form = http.calls[0].init.body as FormData;
     const session = JSON.parse(form.get('session') as string);
     expect(session.audio.output.voice).toBe('shimmer');
+    expect(session.audio.input.turn_detection).toMatchObject({
+      type: 'semantic_vad',
+      eagerness: 'low',
+    });
     expect(session.instructions).toContain('Sos Lola');
     expect(session.instructions).toContain('Modo practicar');
   });

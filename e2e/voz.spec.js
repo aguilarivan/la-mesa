@@ -130,3 +130,36 @@ test('terminar mientras Chrome pide permiso descarta el micrófono', async ({ pa
   await expect(page.locator('#results')).toBeVisible();
   expect(uploads).toEqual([]);
 });
+
+test('en vivo, el micrófono no corta al profe durante los primeros segundos', async ({ page }) => {
+  await page.clock.install();
+  await page.goto('/');
+  const mic = (step) => page.evaluate(async (step) => {
+    const { LiveCall } = await import('/live-call.js');
+    if (!window.call) {
+      window.call = new LiveCall(new Audio(), { onState: (text) => { window.state = text; } });
+      window.call.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    }
+    if (step === 'habla') window.call.holdMic(() => window.call.onState('Podés interrumpir.'));
+    if (step === 'termina') window.call.releaseMic();
+    if (step === 'silencia') window.call.setMicMuted(true);
+    return window.call.stream.getAudioTracks()[0].enabled;
+  }, step);
+
+  expect(await mic()).toBe(true);
+  expect(await mic('habla')).toBe(false);
+  await page.clock.runFor(2900);
+  expect(await mic('nada')).toBe(false);
+  await page.clock.runFor(200);
+  expect(await mic('nada')).toBe(true);
+  expect(await page.evaluate(() => window.state)).toBe('Podés interrumpir.');
+
+  // Si el audio termina antes, se puede contestar enseguida.
+  expect(await mic('habla')).toBe(false);
+  expect(await mic('termina')).toBe(true);
+  // Lo que el estudiante silenció sigue en silencio al terminar la pausa.
+  expect(await mic('silencia')).toBe(false);
+  expect(await mic('habla')).toBe(false);
+  await page.clock.runFor(3100);
+  expect(await mic('nada')).toBe(false);
+});

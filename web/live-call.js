@@ -1,3 +1,10 @@
+/**
+ * Cuando el profe empieza a hablar, el micrófono queda en silencio este
+ * tiempo: un ruido mínimo ya no corta la respuesta. Después se lo puede
+ * interrumpir hablando.
+ */
+export const listenGraceMs = 3000;
+
 export class LiveCall {
   constructor(audio,{onState,onCaption,onLine,onError}) {
     this.audio = audio;
@@ -6,6 +13,7 @@ export class LiveCall {
     this.onLine = onLine;
     this.onError = onError;
     this.muted = false;
+    this.holding = false;
   }
 
   async connect(payload) {
@@ -67,7 +75,8 @@ export class LiveCall {
             this.onCaption('');
             break;
           case 'output_audio_buffer.started':
-            this.onState('El profe está hablando. Podés interrumpir.',true);
+            this.holdMic(()=>this.onState('El profe está hablando. Podés interrumpir.',true));
+            this.onState('El profe está hablando.',true);
             break;
           case 'input_audio_buffer.speech_started':
             this.onState('Te está escuchando…',false);
@@ -76,9 +85,11 @@ export class LiveCall {
             this.onState('El profe está pensando…',false);
             break;
           case 'output_audio_buffer.stopped':
+            this.releaseMic();
             this.onState('Te toca. Podés hablar.',false);
             break;
           case 'output_audio_buffer.cleared':
+            this.releaseMic();
             this.onState('Te está escuchando…',false);
             break;
           case 'response.output_audio_transcript.delta':
@@ -118,7 +129,30 @@ export class LiveCall {
 
   setMicMuted(muted) {
     this.muted = muted;
-    this.stream?.getAudioTracks().forEach(track=>{ track.enabled = !muted; });
+    this.applyMic();
+  }
+
+  // El micrófono suena si no lo silenció el estudiante y no está en la pausa del profe.
+  applyMic() {
+    const enabled = !this.muted && !this.holding;
+    this.stream?.getAudioTracks().forEach(track=>{ track.enabled = enabled; });
+  }
+
+  holdMic(onRelease) {
+    clearTimeout(this.holdTimer);
+    this.holding = true;
+    this.applyMic();
+    this.holdTimer = setTimeout(()=>{
+      this.holding = false;
+      this.applyMic();
+      onRelease();
+    },listenGraceMs);
+  }
+
+  releaseMic() {
+    clearTimeout(this.holdTimer);
+    this.holding = false;
+    this.applyMic();
   }
 
   voiceLevel() {
@@ -131,6 +165,7 @@ export class LiveCall {
 
   closePeer() {
     clearTimeout(this.timeout);
+    this.releaseMic();
     this.controller?.abort();
     const peer = this.peer;
     this.peer = null;

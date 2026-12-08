@@ -59,10 +59,20 @@ test('se carga la clave de Claude desde el engranaje y la mesa pregunta con Clau
   await page.goto('/');
   await page.getByRole('button', { name: 'Configuración' }).click();
   const dialog = page.getByRole('dialog', { name: 'Configuración' });
-  await expect(dialog.getByText('Falta la clave de Anthropic')).toBeVisible();
-  await expect(dialog.getByText('La voz en vivo solo funciona con OpenAI')).toBeVisible();
+  // Paso 1: el modo, con lo que le falta.
+  await expect(dialog.getByRole('radio', { name: 'Nube (Claude)' })).toHaveAccessibleDescription(/Falta la clave/);
   await dialog.getByRole('radio', { name: 'Nube (Claude)' }).check();
-  await dialog.getByLabel('Anthropic (Claude)').fill('sk-ant-prueba1234567890');
+  await dialog.getByRole('button', { name: 'Siguiente' }).click();
+  // Paso 2: solo la clave que pide ese modo, y el formato se revisa antes de seguir.
+  await expect(dialog.getByLabel('Clave de OpenAI')).toBeHidden();
+  await dialog.getByLabel('Clave de Anthropic').fill('sk-otra');
+  await dialog.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(dialog.getByRole('status')).toHaveText('La clave de Anthropic empieza con «sk-ant-».');
+  await dialog.getByLabel('Clave de Anthropic').fill('sk-ant-prueba1234567890');
+  await dialog.getByRole('button', { name: 'Siguiente' }).click();
+  // Paso 3: el resumen antes de guardar.
+  await expect(dialog.locator('#settings-summary')).toContainText('Claude (Anthropic)');
+  await expect(dialog.getByText('Voz en vivo: necesita una clave de OpenAI')).toBeVisible();
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(dialog).toBeHidden();
   expect(posted).toEqual([{ profile: 'claude', keys: { anthropic: 'sk-ant-prueba1234567890' } }]);
@@ -86,10 +96,13 @@ test('el perfil personalizado se arma eligiendo cada pieza', async ({ page }) =>
   await page.getByRole('button', { name: 'Configuración' }).click();
   const dialog = page.getByRole('dialog', { name: 'Configuración' });
   await dialog.getByRole('radio', { name: 'Personalizado' }).check();
-  await dialog.getByRole('combobox', { name: 'Pregunta' }).selectOption('anthropic');
+  await dialog.getByRole('button', { name: 'Siguiente' }).click();
+  await dialog.getByRole('combobox', { name: 'Pregunta y evalúa' }).selectOption('anthropic');
   await dialog.getByRole('combobox', { name: 'Habla' }).selectOption('edge');
   await dialog.getByRole('button', { name: 'Borrar' }).click();
   await expect(dialog.getByText('Se borra al guardar')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(dialog.locator('#settings-summary')).toContainText('Falta la clave de Anthropic');
   await dialog.getByRole('button', { name: 'Guardar' }).click();
   await expect(dialog).toBeHidden();
   expect(posted).toEqual([{

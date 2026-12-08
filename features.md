@@ -64,6 +64,7 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
   - **Rendir**: simulación de examen sin ayudas, con la devolución y una nota orientativa al final
 - ✅ Pistas a pedido en Aprender y Practicar: de la IA o, sin IA, con términos del fragmento que todavía no usaste
 - ✅ La voz en vivo sigue el modo elegido
+- ✅ En vivo, el micrófono se silencia 3 segundos cuando el profe empieza a hablar y la detección de turno espera a que termines la idea
 - ✅ Mientras leés una corrección, la mesa ya pide la pregunta siguiente
 - ⬜ Cantidad de turnos y flujo configurables (hoy está fijo en 2 por rival)
 
@@ -84,6 +85,7 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 ## 6. Evaluación y devolución
 
 - ✅ Revisión al final: explicación, pregunta, respuesta (y si usaste la pista), evaluación, extracto y fragmentos que consultó la mesa
+- ✅ Devolución final en un solo documento con scroll: resumen, temas, sugerencias y cada respuesta con su evaluación
 - ✅ Devolución por respuesta: un comentario del personaje o, sin IA, la comparación con los apuntes. En Rendir llega al final.
 - ✅ Transcripción de la charla en modo vivo
 - ✅ Veredicto por respuesta: correcta, incompleta o incorrecta, el concepto que faltó y los criterios de la rúbrica que cumple. Sin IA, por coincidencia con las palabras del fragmento, y lo aclara.

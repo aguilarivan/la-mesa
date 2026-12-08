@@ -33,7 +33,7 @@ En cada turno, el personaje dice en voz alta su explicación, su reacción a tu 
 | Practicar | Pregunta y repregunta sobre lo que dijiste | Pista a pedido | Una observación y un veredicto en cada respuesta |
 | Rendir | Pregunta y repregunta sin ayudar | Ninguna | Al final, con una nota orientativa del 1 al 10 |
 
-Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo. Quien preside la mesa lee ese comentario en voz alta.
+Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo. Quien preside la mesa lee ese comentario en voz alta. La devolución se lee de corrido: primero el resumen y después cada respuesta con su evaluación y la cita de los apuntes.
 
 La nota de Rendir promedia los veredictos: correcta vale 1, incompleta ½, e incorrecta o sin respuesta 0. Es una referencia, no una calificación. La voz en vivo también sigue el modo elegido.
 
@@ -92,7 +92,7 @@ La primera vez se abre en **Demo sin IA**. Podés elegir **Nube (OpenAI)** en la
 2. En **⚙ Configuración**, elegí **Nube (OpenAI)**, pegá la clave y tocá **Guardar**. También podés ejecutar `npm run configurar-voz` en una terminal (necesita Python 3) o copiar `.env.example` a `.env` y editarlo.
 4. Opcional: para que la mesa busque en tus apuntes con embeddings de OpenAI, instalá el servicio local con `npm run ai:instalar` y reiniciá La Mesa con `npm start`, que lo inicia. La instalación también trae Whisper y Piper, aunque este perfil no los use. En la mesa, marcá **Enviar todos mis apuntes a OpenAI para mejorar la búsqueda** antes de empezar. Si dejás la casilla sin marcar o falta el servicio, la mesa elige los fragmentos por palabras clave.
 
-La clave también habilita **Entrar con voz en vivo**, una charla con la API Realtime por WebRTC. En esa charla podés interrumpir al profe y cambiar de personaje. La voz en vivo solo existe con OpenAI: Claude y Bedrock no tienen voz en tiempo real.
+La clave también habilita **Entrar con voz en vivo**, una charla con la API Realtime por WebRTC. En esa charla podés interrumpir al profe y cambiar de personaje. Durante los primeros 3 segundos de cada respuesta el micrófono queda en silencio, así un ruido mínimo no lo corta; después podés interrumpirlo hablando. La voz en vivo solo existe con OpenAI: Claude y Bedrock no tienen voz en tiempo real.
 
 ### Nube (Claude)
 

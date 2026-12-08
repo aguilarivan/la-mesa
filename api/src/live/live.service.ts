@@ -77,9 +77,11 @@ export class LiveService {
       audio: {
         input: {
           noise_reduction: { type: 'near_field' },
+          // Espera a que el estudiante termine la idea: con «auto», una pausa
+          // breve alcanzaba para que el profe contestara a medias.
           turn_detection: {
             type: 'semantic_vad',
-            eagerness: 'auto',
+            eagerness: 'low',
             create_response: true,
             interrupt_response: true,
           },

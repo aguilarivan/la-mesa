@@ -164,12 +164,7 @@
       <h2 id="result-title">Terminaste el oral</h2>
       <p class="grade" id="result-grade" hidden></p>
       <p class="muted" id="result-summary"></p>
-      <div id="review"></div>
-      <div id="review-nav" class="review-nav" hidden>
-        <button id="review-prev" class="secondary" type="button">Anterior</button>
-        <span id="review-count" aria-live="polite"></span>
-        <button id="review-next" class="secondary" type="button">Siguiente</button>
-      </div>
+      <div id="review" class="review" tabindex="0" aria-label="Devolución completa"></div>
       <div class="result-actions">
         <button type="button" class="secondary" id="review-weak" hidden>Repasar lo que me costó</button>
         <button type="button" class="primary" id="restart">Preparar otra mesa</button>
@@ -192,41 +187,56 @@
   <form method="dialog"><button class="primary">Listo</button></form>
 </dialog>
 <dialog id="settings-dialog" aria-labelledby="settings-title">
-  <form id="settings-form">
-    <h2 id="settings-title">Configuración</h2>
-    <fieldset class="settings-group">
-      <legend>Modo de IA</legend>
-      <div id="settings-modes" class="settings-modes"></div>
-      <div id="settings-custom" class="settings-custom" hidden>
-        <div id="settings-custom-fields" class="settings-custom-fields"></div>
-      </div>
-    </fieldset>
-    <fieldset class="settings-group">
-      <legend>Claves</legend>
-      <p class="voice-note">Se guardan en el archivo <code>.env</code> de La Mesa, en esta computadora, y no se vuelven a mostrar. El uso de estas APIs puede generar cargos en tu cuenta.</p>
-      <div class="key-field">
-        <label for="key-openai">OpenAI <span id="state-openai" class="key-state"></span></label>
-        <div class="key-row"><input id="key-openai" type="password" autocomplete="off" spellcheck="false"><button id="forget-openai" class="text-button" type="button">Borrar</button></div>
-        <small><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Crear una clave</a> · Perfil Nube (OpenAI) y voz en vivo.</small>
-      </div>
-      <div class="key-field">
-        <label for="key-anthropic">Anthropic (Claude) <span id="state-anthropic" class="key-state"></span></label>
-        <div class="key-row"><input id="key-anthropic" type="password" autocomplete="off" spellcheck="false"><button id="forget-anthropic" class="text-button" type="button">Borrar</button></div>
-        <small><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Crear una clave</a> · Perfil Nube (Claude).</small>
-      </div>
-      <div class="key-field">
-        <label for="key-bedrock">Amazon Bedrock <span id="state-bedrock" class="key-state"></span></label>
-        <div class="key-row"><input id="key-bedrock" type="password" autocomplete="off" spellcheck="false"><button id="forget-bedrock" class="text-button" type="button">Borrar</button></div>
-        <label for="bedrock-region" class="region-label">Región</label>
-        <input id="bedrock-region" type="text" autocomplete="off" spellcheck="false" placeholder="us-east-1">
-        <small><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html" target="_blank" rel="noopener noreferrer">Generar una clave de la API de Bedrock</a> · Perfil Amazon Bedrock (Claude).</small>
-      </div>
-    </fieldset>
-    <p id="settings-live" class="voice-note"></p>
+  <form id="settings-form" novalidate>
+    <header class="settings-head">
+      <h2 id="settings-title">Configuración</h2>
+      <button id="settings-close" class="settings-close" type="button" aria-label="Cerrar">×</button>
+    </header>
+    <ol id="settings-steps" class="settings-steps" aria-label="Pasos de la configuración">
+      <li><button type="button" data-step="0"><span>1</span> Modo</button></li>
+      <li><button type="button" data-step="1"><span>2</span> Conexión</button></li>
+      <li><button type="button" data-step="2"><span>3</span> Revisar</button></li>
+    </ol>
+    <div class="settings-body">
+      <section class="settings-step" data-step="0" aria-labelledby="step-mode-title">
+        <h3 id="step-mode-title" class="settings-lead" tabindex="-1">¿Quién arma las preguntas y te evalúa?</h3>
+        <div id="settings-modes" class="settings-modes"></div>
+      </section>
+      <section class="settings-step" data-step="1" aria-labelledby="step-connection-title" hidden>
+        <h3 id="step-connection-title" class="settings-lead" tabindex="-1">Conexión</h3>
+        <p id="connection-intro" class="settings-intro"></p>
+        <div id="settings-custom" class="settings-custom" hidden></div>
+        <ul id="local-needs" class="local-needs" hidden></ul>
+        <div class="key-field" id="field-openai" hidden>
+          <label for="key-openai">Clave de OpenAI <span id="state-openai" class="key-state"></span></label>
+          <div class="key-row"><input id="key-openai" type="password" autocomplete="off" spellcheck="false"><button id="forget-openai" class="text-button" type="button">Borrar</button></div>
+          <small><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Crear una clave en OpenAI Platform</a></small>
+        </div>
+        <div class="key-field" id="field-anthropic" hidden>
+          <label for="key-anthropic">Clave de Anthropic <span id="state-anthropic" class="key-state"></span></label>
+          <div class="key-row"><input id="key-anthropic" type="password" autocomplete="off" spellcheck="false"><button id="forget-anthropic" class="text-button" type="button">Borrar</button></div>
+          <small><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Crear una clave en la Claude Console</a></small>
+        </div>
+        <div class="key-field" id="field-bedrock" hidden>
+          <label for="key-bedrock">Clave de Amazon Bedrock <span id="state-bedrock" class="key-state"></span></label>
+          <div class="key-row"><input id="key-bedrock" type="password" autocomplete="off" spellcheck="false"><button id="forget-bedrock" class="text-button" type="button">Borrar</button></div>
+          <label for="bedrock-region" class="region-label">Región de AWS</label>
+          <input id="bedrock-region" type="text" autocomplete="off" spellcheck="false" placeholder="us-east-1">
+          <small><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html" target="_blank" rel="noopener noreferrer">Cómo generar una clave de la API de Bedrock</a></small>
+        </div>
+        <p id="keys-note" class="settings-note" hidden>Las claves se guardan en el archivo <code>.env</code> de La Mesa, en esta computadora, y no se vuelven a mostrar. El uso de estas APIs puede generar cargos en tu cuenta.</p>
+        <button id="show-all-keys" class="text-button" type="button">Administrar todas las claves</button>
+      </section>
+      <section class="settings-step" data-step="2" aria-labelledby="step-review-title" hidden>
+        <h3 id="step-review-title" class="settings-lead" tabindex="-1">Así va a funcionar la mesa</h3>
+        <dl id="settings-summary" class="settings-summary"></dl>
+        <ul id="settings-facts" class="settings-facts"></ul>
+      </section>
+    </div>
     <p id="settings-status" class="status" role="status"></p>
-    <div class="wizard-nav">
-      <button id="settings-cancel" class="secondary" type="button">Cancelar</button>
-      <button id="settings-save" class="primary" type="submit">Guardar</button>
+    <div class="settings-nav">
+      <button id="settings-back" class="secondary" type="button">Cancelar</button>
+      <button id="settings-next" class="primary" type="submit">Siguiente</button>
     </div>
   </form>
 </dialog>
