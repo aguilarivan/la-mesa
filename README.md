@@ -17,7 +17,7 @@ npm start
 
 `npm start` inicia La Mesa y, si instalaste el [servicio local](#local), también lo inicia. La Mesa arranca en **Demo sin IA**. Para usar IA, tocá **⚙** (Configuración), arriba a la derecha: ahí elegís el modo (sin IA, local, OpenAI, Claude, Amazon Bedrock o personalizado) y pegás la clave que corresponda. La clave se guarda en `.env` y no se vuelve a mostrar. El uso de estas APIs puede generar cargos en tu cuenta. Sin clave, La Mesa funciona igual con el dictado y la voz del navegador y repregunta con reglas simples.
 
-Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después un escenario y un modo. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil para este navegador. Tocá **Practicar por texto** para empezar.
+Abrí [La Mesa en localhost](http://127.0.0.1:4173), tocá **Usar ejemplo**, elegí de uno a tres rivales y después el modo y la sala. La mesa 3D muestra tus elecciones a medida que las hacés. En **Voz e IA** podés cambiar de perfil para este navegador. Tocá **Empezar por texto** o **Empezar en vivo**. Arriba, cada paso hecho muestra un ✓ y lo que elegiste, y podés volver a él con un toque.
 
 **Ver demo**, en el paso de los apuntes, reproduce una escena guionada sobre el ciclo del agua con voces incluidas. **Usar ejemplo** carga los apuntes de ese mismo tema para que lo practiques. Al elegir rivales, **Escuchar voz** reproduce una muestra de cada personaje.
 

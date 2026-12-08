@@ -25,9 +25,9 @@
       <p id="intro">Subí el material que querés practicar o arrancá con el ejemplo.</p>
     </div>
     <ol id="setup-steps" class="setup-steps" aria-label="Pasos de preparación">
-      <li><button type="button" aria-current="step" data-go="material"><span>1</span> Apuntes</button></li>
-      <li><button type="button" data-go="rivals" disabled><span>2</span> Rivales</button></li>
-      <li><button type="button" data-go="venue" disabled><span>3</span> Escenario</button></li>
+      <li><button type="button" aria-current="step" data-go="material"><span>1</span> Apuntes<small></small></button></li>
+      <li><button type="button" data-go="rivals" disabled><span>2</span> Rivales<small></small></button></li>
+      <li><button type="button" data-go="venue" disabled><span>3</span> Modo y sala<small></small></button></li>
     </ol>
   </div>
   <div class="layout" id="layout" data-stage="setup" data-setup="material">
@@ -41,7 +41,7 @@
     <section class="panel" id="setup">
       <div class="material-title"><h2>Material de estudio</h2><button type="button" class="text-button" id="sample">Usar ejemplo</button></div>
       <input type="file" id="file" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden>
-      <button type="button" class="upload" id="upload"><span class="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small>PDF, TXT o Markdown · hasta 10 MB</small></span></button>
+      <button type="button" class="upload" id="upload"><span class="upload-icon" id="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small id="file-hint">PDF, TXT o Markdown · hasta 10 MB</small></span></button>
       <label class="paste-label" for="material">O pegá el texto</label>
       <textarea id="material" placeholder="Pegá acá tus apuntes…" rows="2" maxlength="200000"></textarea>
       <p class="status" id="setup-status" role="status"></p>
@@ -57,18 +57,16 @@
       <div class="roster-detail">
         <span id="rival-profile-art" class="profile-art" hidden aria-hidden="true"></span>
         <div><strong id="rival-name">Personalidad</strong>
-        <p id="rival-detail">Tocá un retrato para ver cómo pregunta y sumarlo a la mesa.</p></div>
+        <p id="rival-detail">Tocá un retrato para sumarlo a la mesa. Acá vas a ver cómo pregunta.</p></div>
         <button id="voice-preview" class="secondary" type="button" hidden>Escuchar voz</button>
       </div>
       <div class="wizard-nav">
         <button id="back-material" class="secondary" type="button">Volver</button>
         <span id="selection-count" role="status">0 de 3</span>
-        <button id="to-venue" class="primary" type="button" disabled>Elegir escenario</button>
+        <button id="to-venue" class="primary" type="button" disabled>Elegir modo y sala</button>
       </div>
     </section>
-    <section class="panel venue-panel" id="venue-panel" hidden aria-label="Selección de escenario">
-      <div id="venues" class="venues" aria-label="Escenarios disponibles"></div>
-      <p id="venue-detail" class="venue-detail"></p>
+    <section class="panel venue-panel" id="venue-panel" hidden aria-label="Modo y sala">
       <fieldset class="modes">
         <legend>Modo</legend>
         <div class="mode-options">
@@ -83,26 +81,31 @@
         <select id="focus"><option value="">Todo el material</option></select>
       </div>
       <p class="voice-note past" id="past" hidden></p>
-      <div class="wizard-nav">
-        <button id="back-rivals" class="secondary" type="button">Volver</button>
-        <div class="launch-buttons">
-          <button type="button" id="start-live" class="primary" disabled>Voz en vivo</button>
-          <button type="button" id="start" class="secondary">Practicar por texto</button>
-        </div>
+      <div class="venue-field">
+        <span class="field-label" id="venues-label">Sala</span>
+        <div id="venues" class="venues" role="group" aria-labelledby="venues-label"></div>
+        <p id="venue-detail" class="venue-detail"></p>
       </div>
-      <p class="status" id="venue-status" role="status"></p>
       <div class="engine">
         <label for="profile">Voz e IA</label>
         <select id="profile"><option value="demo">Demo sin IA</option></select>
         <p id="profile-detail" class="profile-detail"></p>
         <p id="profile-privacy" class="voice-note"></p>
         <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
+        <p class="voice-note" id="live-availability" hidden></p>
+        <div class="engine-links">
+          <button class="text-button" type="button" data-open-settings>⚙ Configurar modo y claves</button>
+          <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+        </div>
       </div>
-      <p class="voice-note" id="live-availability" hidden></p>
-      <div class="engine-links">
-        <button class="text-button" type="button" data-open-settings>⚙ Configurar modo y claves</button>
-        <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+      <div class="wizard-nav launch-nav">
+        <button id="back-rivals" class="secondary" type="button">Volver</button>
+        <div class="launch-buttons">
+          <button type="button" id="start-live" class="primary" disabled>Empezar en vivo</button>
+          <button type="button" id="start" class="secondary">Empezar por texto</button>
+        </div>
       </div>
+      <p class="status" id="venue-status" role="status"></p>
     </section>
     <section class="panel demo-panel" id="demo" hidden aria-label="Demostración del oral">
       <div class="material-title"><p class="eyebrow">DEMO · CICLO DEL AGUA</p><button id="exit-demo" class="text-button" type="button">Salir</button></div>

@@ -31,7 +31,7 @@ test('elegir Nube no indexa los apuntes completos sin permiso', async ({ page })
   const turns = await prepareSearch(page);
   await expect(page.locator('#allow-cloud-index')).toBeVisible();
   await expect(page.locator('#allow-cloud-index')).not.toBeChecked();
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await question(page);
   expect(indexCalls).toEqual([]);
   expect(turns[0]).not.toHaveProperty('collection');
@@ -49,7 +49,7 @@ test('cambiar a Local durante la indexación no arrastra la colección de Nube',
     return route.fulfill({ json: { collection: payload.profile === 'nube' ? cloud : local } });
   });
   const turns = await prepareSearch(page);
-  const start = page.getByRole('button', { name: 'Practicar por texto' });
+  const start = page.getByRole('button', { name: 'Empezar por texto' });
   await page.locator('#allow-cloud-index').check();
   await start.click();
   await expect.poll(() => indexCalls.length).toBe(1);

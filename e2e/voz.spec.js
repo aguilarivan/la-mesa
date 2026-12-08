@@ -22,7 +22,7 @@ test.use({
 test('la grabación termina sola cuando dejás de hablar', async ({ page }) => {
   await fakeServerVoice(page, { transcript: 'Mantiene información por un período breve.' });
   await prepare(page);
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await question(page);
   await page.getByRole('button', { name: 'Hablar' }).click();
   await expect(page.locator('#mic')).toHaveText('Terminar de hablar');
@@ -40,7 +40,7 @@ test('la voz empieza por la primera frase y la mesa lee su devolución', async (
   });
   const ended = () => page.evaluate(() => window.ended);
   await prepare(page, { rivals: [1], mode: 'aprender' });
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   const asked = await question(page);
   const explanation = await page.locator('#explanation').textContent();
   await expect.poll(() => spoken.join(' ')).toBe(`${explanation} ${asked}`);
@@ -81,7 +81,7 @@ test('mientras leés la corrección, la mesa prepara la pregunta siguiente', asy
     route.fulfill({ json: { comment: 'Repasá la capacidad de la memoria de trabajo.', suggestions: ['Explicala en voz alta.'] } }),
   );
   await prepare(page, { rivals: [0, 1] });
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await expect(page.locator('#question')).toHaveText('¿Qué sabés de «Memoria de trabajo»?');
   await answer(page, 'Mantiene información.');
   await expect(page.locator('#question')).toHaveText('¿Y cuánto dura?');
@@ -119,7 +119,7 @@ test('terminar mientras Chrome pide permiso descarta el micrófono', async ({ pa
     };
   });
   await prepare(page);
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await question(page);
   await page.getByRole('button', { name: 'Hablar' }).click();
   await expect.poll(() => page.evaluate(() => typeof window.allowMicrophone)).toBe('function');

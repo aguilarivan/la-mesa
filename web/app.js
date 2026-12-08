@@ -272,6 +272,7 @@ function setPortrait(portrait,id) {
 function renderRoster() {
   $('selection-count').textContent = stage.seats.length + ' de 3';
   $('to-venue').disabled = !stage.seats.length;
+  renderSteps();
   $('roster').replaceChildren(...roster.map((ch,id)=>{
     const position = stage.seats.indexOf(id);
     const portrait = node('span');
@@ -316,9 +317,36 @@ function toggleRival(id) {
 }
 const stepText = {
   material:['Cargá tus apuntes','Subí el material que querés practicar o arrancá con el ejemplo.'],
-  rivals:['Elegí a tus rivales','Podés sentar hasta tres. Tocá un retrato para ver cómo pregunta.'],
-  venue:['Elegí el escenario','Cambiá de sala y mirá cómo queda tu mesa antes de rendir.']
+  rivals:['Elegí a tus rivales','Tocá un retrato para sumarlo a la mesa, hasta tres. Abajo ves cómo pregunta cada uno.'],
+  venue:['Elegí modo y sala','Definí cómo te toman y dónde. La vista previa muestra tu mesa.']
 };
+const fileLabel = 'Seleccionar archivo';
+// Cada paso hecho muestra un ✓ y lo que elegiste. Se puede ir a cualquier paso que ya tenga lo que necesita.
+function renderSteps() {
+  const notes = !loadingMaterial && Boolean($('material').value.trim());
+  const seats = stage.seats.length;
+  const label = $('file-label').textContent;
+  const done = [notes, notes && seats > 0, false];
+  const summary = [label === fileLabel ? 'Texto pegado' : label, seats === 1 ? '1 en la mesa' : seats+' en la mesa', ''];
+  const ready = [true, notes, notes && seats > 0];
+  const why = ['', 'Primero cargá tus apuntes', notes ? 'Primero elegí al menos un rival' : 'Primero cargá tus apuntes'];
+  const active = Object.keys(stepText).indexOf(setupStep);
+  $('setup-steps').querySelectorAll('button').forEach((control,i)=>{
+    const current = i === active;
+    control.disabled = !current && !ready[i];
+    control.classList.toggle('done',done[i] && !current);
+    control.querySelector('small').textContent = done[i] && !current ? summary[i] : '';
+    control.title = control.disabled ? why[i] : '';
+    if (current) control.setAttribute('aria-current','step');
+    else control.removeAttribute('aria-current');
+  });
+}
+function goToStep(name) {
+  if (name === 'material') return setStep(name);
+  if (loadingMaterial || !checkNotes()) return setStep('material');
+  if (name === 'venue' && !stage.seats.length) return setStep('rivals');
+  setStep(name);
+}
 function roomLabel() {
   $('round-label').textContent = venues[stage.venue].name;
 }
@@ -340,12 +368,7 @@ function setStep(name,{focus=true}={}) {
   titleText(...stepText[name]);
   roomLabel();
   $('scene-caption').textContent = name === 'rivals' ? 'Los rivales se suman a medida que los elegís.' : 'Vista previa desde tu silla.';
-  const active = Object.keys(stepText).indexOf(setupStep);
-  $('setup-steps').querySelectorAll('button').forEach((control,i)=>{
-    control.disabled = i > active;
-    if (i === active) control.setAttribute('aria-current','step');
-    else control.removeAttribute('aria-current');
-  });
+  renderSteps();
   if (focus) $('title').focus({preventScroll:true});
   if (name === 'venue') {
     renderFocus();
@@ -1011,7 +1034,7 @@ async function finish() {
   read(summary || local);
 }
 $('setup-steps').querySelectorAll('button').forEach(control=>{
-  control.onclick = ()=>setStep(control.dataset.go);
+  control.onclick = ()=>goToStep(control.dataset.go);
 });
 $('to-rivals').onclick = ()=>{
   if (!loadingMaterial && checkNotes()) setStep('rivals');
@@ -1178,6 +1201,16 @@ function setMaterial(value,label) {
   $('material').value = value.slice(0,200000);
   $('file-label').textContent = label;
   $('setup-status').textContent = 'Material listo.';
+  const topics = extract($('material').value).length;
+  renderUpload(topics ? (topics === 1 ? '1 tema' : topics+' temas')+' · tocá para cambiar el archivo' : '');
+}
+/** La tarjeta de carga muestra si ya hay material: un ✓, el nombre y cuántos temas encontró. */
+function renderUpload(loaded = '') {
+  $('upload').classList.toggle('loaded',Boolean(loaded));
+  $('upload-icon').textContent = loaded ? '✓' : '↥';
+  $('file-hint').textContent = loaded || 'PDF, TXT o Markdown · hasta 10 MB';
+  if (!loaded) $('file-label').textContent = fileLabel;
+  renderSteps();
 }
 $('sample').onclick = ()=>{
   uploadVersion++;
@@ -1190,8 +1223,8 @@ $('material').oninput = ()=>{
   uploadVersion++;
   loadingMaterial = false;
   $('to-rivals').disabled = false;
-  $('file-label').textContent = 'Seleccionar archivo';
   $('setup-status').textContent = '';
+  renderUpload();
 };
 $('upload').onclick = ()=>$('file').click();
 $('file').onchange = async()=>{
@@ -1202,6 +1235,7 @@ $('file').onchange = async()=>{
   loadingMaterial = true;
   $('to-rivals').disabled = true;
   $('setup-status').textContent = 'Leyendo material…';
+  renderSteps();
   try {
     if (file.size > 10_000_000) throw Error('El archivo supera los 10 MB.');
     let value;
@@ -1219,6 +1253,7 @@ $('file').onchange = async()=>{
     if (version === uploadVersion) {
       loadingMaterial = false;
       $('to-rivals').disabled = false;
+      renderSteps();
     }
   }
 };
@@ -1240,7 +1275,7 @@ $('forget').onclick = ()=>{
   localStorage.removeItem(progressKey);
   progress = {};
   $('material').value = '';
-  $('file-label').textContent = 'Seleccionar archivo';
+  renderUpload();
   $('setup-status').textContent = 'Se borraron los apuntes y el progreso de este navegador.';
   renderSaved();
 };
@@ -1262,7 +1297,7 @@ $('clear-index').onclick = async()=>{
 function restoreNotes() {
   const saved = readSaved(notesKey);
   if (typeof saved?.text !== 'string' || !saved.text.trim()) return;
-  setMaterial(saved.text,saved.label && saved.label !== 'Seleccionar archivo' ? saved.label : 'Tus apuntes');
+  setMaterial(saved.text,saved.label && saved.label !== fileLabel ? saved.label : 'Tus apuntes');
   $('setup-status').textContent = 'Seguís con los apuntes de la última vez.';
 }
 function prepareNotes() {

@@ -3,7 +3,7 @@ import { answer, expect, prepare, question, right, seat, test } from './mesa.js'
 
 test('la corrección cita los apuntes y el repaso vuelve sobre lo que costó', async ({ page }) => {
   await prepare(page, { rivals: [0, 1] });
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   expect(await question(page)).toContain('Memoria de trabajo');
   await answer(page, right.trabajo);
   await answer(page, 'Su capacidad es limitada y se usa al resolver un cálculo mental.');
@@ -31,7 +31,7 @@ test('la corrección cita los apuntes y el repaso vuelve sobre lo que costó', a
 
 test('recuerda los apuntes y la mesa siguiente empieza por lo que costó', async ({ page }) => {
   await prepare(page, { rivals: [0, 1] });
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await answer(page, right.trabajo);
   await answer(page, 'Su capacidad es limitada y se usa al resolver un cálculo mental.');
   await page.getByRole('button', { name: 'Seguir' }).click();
@@ -47,7 +47,7 @@ test('recuerda los apuntes y la mesa siguiente empieza por lo que costó', async
   await expect(page.locator('#past')).toHaveText(
     'La última vez «Memoria episódica» te salió incompleta: la mesa empieza por ahí.',
   );
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   expect(await question(page)).toContain('Memoria episódica');
 
   // «Borrar» se lleva los apuntes y el progreso.
@@ -76,7 +76,7 @@ test('se puede practicar una sola unidad', async ({ page }) => {
     'Unidad 2: Estrategias de estudio',
   ]);
   await page.locator('#focus').selectOption('Unidad 2: Estrategias de estudio');
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   // Dos temas: preguntan dos de los tres rivales, sin repetir fragmentos.
   expect(await question(page)).toContain('Recuperación activa');
   await expect(page.locator('#round-label')).toHaveText('PREGUNTA 1 / 4');
@@ -88,7 +88,7 @@ test('se puede practicar una sola unidad', async ({ page }) => {
 
 test('el modo Rendir cierra con la nota orientativa', async ({ page }) => {
   await prepare(page, { rivals: [0], mode: 'rendir' });
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await expect(page.locator('#hint-button')).toBeHidden();
   await answer(page, right.trabajo);
   await answer(page, 'No me acuerdo.');
@@ -97,7 +97,7 @@ test('el modo Rendir cierra con la nota orientativa', async ({ page }) => {
 
 test('dos trabas seguidas cierran la mesa y la primera da otra oportunidad', async ({ page }) => {
   await prepare(page, { rivals: [0] });
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await question(page);
   await answer(page, 'No sé.');
   expect(await question(page)).toBeTruthy();
@@ -120,7 +120,7 @@ test('dos trabas seguidas cierran la mesa y la primera da otra oportunidad', asy
 
 test('un insulto directo cierra la mesa', async ({ page }) => {
   await prepare(page, { rivals: [1] });
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   await question(page);
   await answer(page, 'Sos un idiota.');
   await page.getByRole('button', { name: 'Ver resultado' }).click();
@@ -143,4 +143,36 @@ test('la demo recorre el ciclo del agua y deja practicar el mismo tema', async (
   await expect(page.locator('#file-label')).toHaveText('Ejemplo · Ciclo del agua');
   // La mesa vuelve a los rivales de antes de la demo.
   await expect(page.locator('#roster button[aria-pressed=true]')).toHaveCount(0);
+});
+
+test('los pasos de la preparación muestran lo elegido y dejan ir y volver', async ({ page }) => {
+  await page.goto('/');
+  const steps = page.locator('#setup-steps button');
+  await expect(steps.nth(1)).toBeDisabled();
+  await expect(steps.nth(1)).toHaveAttribute('title', 'Primero cargá tus apuntes');
+  await page.getByRole('button', { name: 'Usar ejemplo' }).click();
+  // La tarjeta confirma el material y cuántos temas encontró.
+  await expect(page.locator('#upload')).toHaveClass(/loaded/);
+  await expect(page.locator('#file-hint')).toContainText('temas · tocá para cambiar el archivo');
+  await expect(steps.nth(1)).toBeEnabled();
+  await expect(steps.nth(2)).toBeDisabled();
+  await page.getByRole('button', { name: 'Elegir rivales' }).click();
+  await expect(steps.nth(0)).toHaveClass(/done/);
+  await expect(steps.nth(0)).toContainText('Ejemplo · Ciclo del agua');
+  await page.locator('#roster button').nth(0).click();
+  await page.locator('#roster button').nth(1).click();
+  await page.getByRole('button', { name: 'Elegir modo y sala' }).click();
+  await expect(steps.nth(1)).toContainText('2 en la mesa');
+  // Volver a los apuntes no cierra el camino: el paso 3 sigue a un toque.
+  await steps.nth(0).click();
+  await expect(page.locator('#setup')).toBeVisible();
+  await expect(steps.nth(2)).toBeEnabled();
+  await steps.nth(2).click();
+  await expect(page.locator('#venue-panel')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Empezar por texto' })).toBeInViewport();
+  // Escribir otros apuntes vuelve la tarjeta a su estado inicial.
+  await steps.nth(0).click();
+  await page.locator('#material').fill('Otro tema: con su explicación y algunas palabras clave.');
+  await expect(page.locator('#upload')).not.toHaveClass(/loaded/);
+  await expect(page.locator('#file-label')).toHaveText('Seleccionar archivo');
 });

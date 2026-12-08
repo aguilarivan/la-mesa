@@ -81,7 +81,7 @@ test('se carga la clave de Claude desde el engranaje y la mesa pregunta con Clau
   await expect(page.locator('#profile')).toHaveValue('claude');
   await expect(page.locator('#profile-privacy')).toContainText('Anthropic recibe fragmentos');
   await expect(page.locator('#live-availability')).toContainText('necesita una clave de OpenAI');
-  await page.getByRole('button', { name: 'Practicar por texto' }).click();
+  await page.getByRole('button', { name: 'Empezar por texto' }).click();
   expect(await question(page)).toBe('¿Qué hace la memoria de trabajo?');
   expect(turns[0].profile).toBe('claude');
 });

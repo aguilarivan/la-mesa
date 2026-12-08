@@ -825,3 +825,48 @@ footer {
   .layout[data-stage=results]{grid-template-rows:minmax(64px,.3fr) minmax(0,1fr)}
   .results #review{padding:10px}
 }
+
+/* Pasos de la preparación: los hechos llevan ✓ y lo que elegiste. */
+.setup-steps button small{max-width:16ch;overflow:hidden;text-overflow:ellipsis;color:#bfae92;font-size:11px;font-weight:500}
+.setup-steps button small:empty{display:none}
+.setup-steps button small::before{content:"· "}
+.setup-steps button.done{color:var(--ink)}
+.setup-steps button.done span{border-color:#8fb79a;background:#13261a;color:transparent;position:relative}
+.setup-steps button.done span::after{content:"✓";position:absolute;inset:0;display:grid;place-items:center;color:#bfe3c7;font-size:11px;font-weight:800}
+.setup-steps button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:760px){.setup-steps button small{display:none}}
+
+/* Material cargado: la tarjeta lo confirma y ofrece cambiarlo. */
+.upload.loaded{border-style:solid;border-color:#5f8a6a;background:#18231a}
+.upload.loaded:hover{background:#1e2c21}
+.upload.loaded .upload-icon{background:#244a30;color:#cdeed5;font-family:system-ui,sans-serif;font-size:20px}
+
+/* Modo y sala: el modo va primero; la sala es una grilla chica; los botones de empezar quedan siempre a la vista. */
+#setup{justify-content:flex-start}
+.field-label{display:block;margin-bottom:4px;color:var(--muted);font-size:12px;font-weight:650}
+.venue-field .venue-detail{margin:4px 0 0}
+.venue-panel .venues{flex:none;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:none;grid-auto-rows:clamp(40px,6.4vh,58px)}
+.venue-panel .venues strong{font-size:clamp(12px,1.9vh,16px);line-height:1.1}
+.venue-panel .launch-nav{position:sticky;bottom:0;z-index:1;margin-top:auto;padding-top:6px;background:var(--panel)}
+
+/* En el celular, los retratos completos en una grilla que se desplaza. */
+@media(max-width:760px){
+  .selection{grid-template-rows:minmax(0,1fr) auto auto}
+  .roster{overflow-y:auto;grid-template-rows:none;grid-auto-rows:max-content;align-content:start;padding:1px}
+  /* Sin contención de alto: la fila toma el alto que da la proporción de la tarjeta. */
+  .roster button{container-type:normal;aspect-ratio:1;height:auto}
+  .roster .portrait{width:100%}
+  .layout[data-setup=rivals][data-stage=setup]{grid-template-rows:minmax(84px,.42fr) minmax(0,1fr)}
+  .rival-bio strong{font-size:15px}
+  .rival-bio > span{font-size:11px}
+}
+/* En el celular, Volver y los dos botones de empezar entran en una fila. */
+@media(max-width:760px){
+  .launch-nav{gap:6px}
+  .launch-nav .launch-buttons{flex-wrap:nowrap}
+  .launch-nav button{padding-inline:9px;font-size:12.5px;white-space:nowrap}
+}
+/* Los botones fijos tapan también el margen del panel: lo que se desplaza no asoma por debajo. */
+.panel{--pad:clamp(10px,2.15vh,22px)}
+@media(max-height:620px){.layout[data-stage=setup] .panel{--pad:7px}}
+#setup .material-actions,.venue-panel .launch-nav{bottom:calc(-1*var(--pad));margin-bottom:calc(-1*var(--pad));padding-bottom:var(--pad)}
