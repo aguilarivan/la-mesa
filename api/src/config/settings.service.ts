@@ -5,15 +5,19 @@ import { envFile } from '../common/paths.js';
 
 type Env = Record<string, string | undefined>;
 
-/** Variables del entorno, completadas con las del `.env` de la raíz. */
-export function readEnv(): Env {
-  let local: Env = {};
+/** Las variables del `.env` (vacío si no existe). */
+export function readEnvFile(file = envFile): Env {
   try {
-    local = parseEnv(readFileSync(envFile, 'utf8'));
+    return parseEnv(readFileSync(file, 'utf8'));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    return {};
   }
-  return { ...local, ...process.env };
+}
+
+/** Variables del entorno, completadas con las del `.env` de la raíz. */
+export function readEnv(): Env {
+  return { ...readEnvFile(), ...process.env };
 }
 
 export interface Settings {
@@ -33,11 +37,26 @@ export interface Settings {
     embedModel: string;
   };
   gemini: { key?: string; liveModel: string };
+  /** Claude con una clave de la API de Anthropic. */
+  anthropic: {
+    key?: string;
+    baseUrl: string;
+    model: string;
+    effort: ClaudeEffort;
+  };
+  /** Claude en Amazon Bedrock con una clave de la API de Bedrock. */
+  bedrock: { token?: string; region: string; model: string };
   ollama: { url: string; model: string; embedModel: string };
   aiService: { url: string };
 }
 
 const trimSlash = (url: string) => url.replace(/\/+$/, '');
+
+export const claudeEfforts = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type ClaudeEffort = (typeof claudeEfforts)[number];
+
+/** Modelo de Claude por defecto, en la API de Anthropic y en Bedrock. */
+export const claudeModel = 'claude-opus-5-5';
 
 /**
  * Lee la configuración en cada consulta en lugar de usar @nestjs/config,
@@ -52,12 +71,30 @@ export class SettingsService {
   connectGeminiForSession(key: string): void {
     this.geminiSessionKey = key;
   }
+  protected system: () => Env = () => process.env;
 
   /** Para tests: configuración fija, sin leer el entorno ni el `.env`. */
   static fromEnv(env: Env): SettingsService {
     const settings = new SettingsService();
     settings.source = () => env;
+    settings.system = () => ({});
     return settings;
+  }
+
+  /** Para tests: solo lee el `.env` indicado, sin el entorno del sistema. */
+  static fromFile(file: string): SettingsService {
+    const settings = new SettingsService();
+    settings.source = () => readEnvFile(file);
+    settings.system = () => ({});
+    return settings;
+  }
+
+  /**
+   * Si la variable viene del entorno del sistema: le gana al `.env`, así que
+   * cambiarla en Configuración no tendría efecto.
+   */
+  fromSystem(name: string): boolean {
+    return Object.hasOwn(this.system(), name);
   }
 
   current(): Settings {
@@ -88,6 +125,19 @@ export class SettingsService {
         key: get('GEMINI_API_KEY') ?? this.geminiSessionKey,
         liveModel: get('GEMINI_LIVE_MODEL') ?? 'gemini-4-live',
       },
+      anthropic: {
+        key: get('ANTHROPIC_API_KEY'),
+        baseUrl: trimSlash(
+          get('ANTHROPIC_BASE_URL') ?? 'https://api.anthropic.com',
+        ),
+        model: get('ANTHROPIC_MODEL') ?? claudeModel,
+        effort: effortOf(get('CLAUDE_EFFORT')),
+      },
+      bedrock: {
+        token: get('AWS_BEARER_TOKEN_BEDROCK'),
+        region: regionOf(get('BEDROCK_REGION') ?? get('AWS_REGION')),
+        model: get('BEDROCK_MODEL') ?? `anthropic.${claudeModel}`,
+      },
       ollama: {
         url: trimSlash(get('OLLAMA_URL') ?? 'http://127.0.0.1:11434'),
         model: get('OLLAMA_MODEL') ?? 'gemma3:4b',
@@ -98,4 +148,18 @@ export class SettingsService {
       },
     };
   }
+}
+
+/** Un turno del oral es una charla: con poco esfuerzo, Claude contesta rápido. */
+function effortOf(value?: string): ClaudeEffort {
+  return (claudeEfforts as readonly string[]).includes(value ?? '')
+    ? (value as ClaudeEffort)
+    : 'low';
+}
+
+/** Una región de AWS como us-east-1. La región va en la dirección del endpoint. */
+export const awsRegion = /^[a-z]{2}(-[a-z]+)+-\d{1,2}$/;
+
+function regionOf(value?: string): string {
+  return value && awsRegion.test(value) ? value : 'us-east-1';
 }

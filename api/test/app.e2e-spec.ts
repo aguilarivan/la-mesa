@@ -183,6 +183,29 @@ describe('GET /ai/status', () => {
   });
 });
 
+describe('POST /ai/quiz', () => {
+  const quiz = {
+    profile: 'demo',
+    character: 0,
+    level: 1,
+    topic: 'Memoria de trabajo',
+    passage: 'Memoria de trabajo: mantiene información por poco tiempo.',
+    notes: 'Memoria de trabajo: mantiene información por poco tiempo.',
+  };
+
+  it('en demo las preguntas las arma el navegador', async () => {
+    await start();
+    expect((await api().post('/ai/quiz').send(quiz)).status).toBe(409);
+    expect(
+      (
+        await api()
+          .post('/ai/quiz')
+          .send({ ...quiz, level: 0 })
+      ).status,
+    ).toBe(400);
+  });
+});
+
 describe('POST /ai/turn', () => {
   it('en demo avisa que las repreguntas son del navegador', async () => {
     await start();
@@ -648,7 +671,18 @@ describe('POST /ai/live', () => {
     const form = http.calls[0].init.body as FormData;
     const session = JSON.parse(form.get('session') as string);
     expect(session.audio.output.voice).toBe('shimmer');
+    expect(session.audio.input.turn_detection).toMatchObject({
+      type: 'semantic_vad',
+      eagerness: 'low',
+    });
     expect(session.instructions).toContain('Sos Lola');
+    expect(session.instructions).toContain(
+      'Tu forma de hablar: Curiosa y espontánea',
+    );
+    expect(session.instructions).toContain('Pará, pará.');
+    expect(session.instructions).toContain(
+      'Imitá el tono sin repetir esas frases',
+    );
     expect(session.instructions).toContain('Modo practicar');
   });
 
@@ -671,6 +705,10 @@ describe('POST /ai/live', () => {
       'el estudiante aprende explicándote',
     );
     expect(await instructions({ mode: 'rendir' })).toContain('no des pistas');
+    const vega = await instructions({ character: 0 });
+    expect(vega).toContain('Tu forma de hablar');
+    expect(vega).toContain('no insultes al estudiante');
+    expect(molina).toContain('no insultes al estudiante');
     const invalid = await api()
       .post('/ai/live')
       .send({ ...offer, mode: 'dormir' });

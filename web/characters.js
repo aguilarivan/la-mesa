@@ -5,15 +5,23 @@ if (!response.ok) throw Error('No se pudo cargar el plantel.');
 const cards = await response.json();
 const color = hex=>parseInt(hex.slice(1),16);
 
+// Sin IA, cada repregunta abre con una muletilla del personaje, una sí y una no, rotando para no repetir.
+const filler = card=>{
+  let turn = Math.floor(Math.random()*card.speech.fillers.length*2);
+  return ()=>(turn++ % 2 ? '' : card.speech.fillers[(turn >> 1) % card.speech.fillers.length]);
+};
 export const roster = cards.map(card=>({
   id:card.id,
   name:card.name,
   type:card.type,
   description:card.description,
   teaches:card.teaches,
+  strongLanguage:Boolean(card.strongLanguage),
   teach:card.teach,
   intro:card.intro,
   rubric:card.rubric,
+  speech:card.speech,
+  filler:filler(card),
   followUp:(topic,term)=>(term && card.followUpTerm ? card.followUpTerm : card.followUp)
     .replaceAll('{tema}',topic).replaceAll('{termino}',term || ''),
   skin:color(card.look.skin),

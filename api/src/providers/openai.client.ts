@@ -4,7 +4,8 @@ import { FETCH, type Fetch } from '../common/fetch.js';
 import { SettingsService } from '../config/settings.service.js';
 import type { ProviderStatus } from './provider.types.js';
 
-const missingKey = 'Falta OPENAI_API_KEY. Ejecutá «npm run configurar-voz».';
+const missingKey =
+  'Falta OPENAI_API_KEY: cargala en Configuración (⚙) o ejecutá «npm run configurar-voz».';
 
 @Injectable()
 export class OpenAiClient {

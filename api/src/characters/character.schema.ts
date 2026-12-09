@@ -8,6 +8,8 @@ export const characterSchema = z.object({
   description: z.string(),
   /** Si enseña antes de preguntar. Los demás te piden que les expliques. */
   teaches: z.boolean(),
+  /** Si insulta al estudiante en broma, como parte del personaje. La tarjeta lo avisa. */
+  strongLanguage: z.boolean().optional(),
   /** Pregunta de apertura sin IA. {tema} se reemplaza por el tema. */
   ask: z.string(),
   /** Cómo presenta un fragmento de los apuntes en el modo Aprender. */
@@ -17,6 +19,17 @@ export const characterSchema = z.object({
   /** Sin IA: repregunta, con {tema}. Con {termino} si los apuntes tienen uno que faltó. */
   followUp: z.string(),
   followUpTerm: z.string().optional(),
+  /** Cómo habla: la IA imita el tono y, sin IA, las muletillas abren sus repreguntas. */
+  speech: z.object({
+    /** Su manera de hablar: ritmo, registro, actitud. */
+    manner: z.string(),
+    /** Frases cortas y completas que usa de vez en cuando, como mucho una por intervención. */
+    fillers: z.array(z.string()).min(2).max(6),
+    /** Lo que nunca diría. */
+    avoid: z.array(z.string()).max(5),
+    /** Frases de muestra del tono. La IA las imita sin copiarlas. */
+    examples: z.array(z.string()).min(1).max(3),
+  }),
   /** Qué mira este personaje al evaluar una respuesta. */
   rubric: z.array(z.string()).min(1).max(5),
   look: z.object({

@@ -40,6 +40,6 @@ export const geminiConnectSchema = z.object({
         .string()
         .min(12)
         .max(2048)
-        .regex(/^[A-Za-z0-9._~+\/-]+={0,2}$/),
+        .regex(/^[A-Za-z0-9._~+/-]+={0,2}$/),
     ),
 });

@@ -1,7 +1,9 @@
 import { Body, Controller, Header, HttpCode, Post } from '@nestjs/common';
 import {
+  quizSchema,
   summarySchema,
   turnSchema,
+  type QuizInput,
   type SummaryInput,
   type TurnInput,
 } from './oral.schema.js';
@@ -17,6 +19,14 @@ export class OralController {
   @Header('Cache-Control', 'no-store')
   turn(@Body({ schema: turnSchema }) input: TurnInput) {
     return this.oral.turn(input);
+  }
+
+  /** Una pregunta del concurso: cuatro opciones, una correcta. */
+  @Post('quiz')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  quiz(@Body({ schema: quizSchema }) input: QuizInput) {
+    return this.oral.quiz(input);
   }
 
   /** Comentario final y sugerencias de estudio de la mesa. */

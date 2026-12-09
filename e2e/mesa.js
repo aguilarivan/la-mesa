@@ -32,10 +32,10 @@ export async function prepare(page, { notes = memoria, rivals = [0], mode = 'pra
   await seat(page, rivals, mode);
 }
 
-/** Desde el paso de rivales: los sienta, pasa al escenario y elige el modo. */
+/** Desde el paso de rivales: los sienta, pasa a modo y sala y elige el modo. */
 export async function seat(page, rivals, mode = 'practicar') {
   for (const i of rivals) await page.locator('#roster button').nth(i).click();
-  await page.getByRole('button', { name: 'Elegir escenario' }).click();
+  await page.locator('#to-venue').click();
   // El radio está oculto detrás de su etiqueta.
   await page.locator(`input[name=mode][value=${mode}]`).check({ force: true });
 }

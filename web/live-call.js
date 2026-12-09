@@ -11,6 +11,7 @@ export class LiveCall {
     this.onInterim = onInterim;
     this.onTurnEnd = onTurnEnd;
     this.muted = false;
+    this.holding = false;
   }
 
   async connect(payload,deviceId,{guidance = '',opening = '',guestInstructions = ''} = {}) {

@@ -5,6 +5,8 @@ import { venues } from './venues.js';
 import { Recorder, SpeechPlayer } from './voice.js';
 import { example, demoCast, demoLines, sideRemarks } from './demo-content.js';
 import { classifyAnswer, insultEvidence, examinerClosedForDisrespect, addressedExaminer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
+import { prizes, money, spokenMoney, ladder, winnings, localQuestions, arrange, fiftyFifty, audience } from './quiz.js';
+import { setupSettings } from './settings.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, aside:-1, asideSpeaking:false, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false, liveGuest, guestTimer, studentAwaitingTeacher = false;
@@ -64,6 +66,9 @@ const modes = {
     detail:'Examen sin ayudas. La devolución y una nota orientativa llegan al final.',
     exam:['Estás rindiendo','Respondé sin ayudas. La devolución llega al final.','EXAMEN EN CURSO'],
     results:['La mesa terminó','Esta es la devolución de tu examen.','EXAMEN FINALIZADO','DEVOLUCIÓN DEL EXAMEN','Terminaste el examen']
+  },
+  concurso:{
+    detail:'Hasta diez preguntas de cuatro opciones, con un premio que llega al millón. Tenés un 50/50 y Qué dice la gente. Si errás, te llevás lo asegurado.'
   }
 };
 // Lo que queda guardado en este navegador, sin cuentas: los apuntes y cómo te fue en cada tema.
@@ -103,6 +108,18 @@ const roles = [['stt','Escucha'],['llm','Pregunta'],['tts','Habla']];
 // Opcional: sin ella, la mesa elige los fragmentos de los apuntes por palabras clave.
 const searchRole = ['rag','Busca'];
 const modeReady = loadStatus();
+setupSettings({
+  status:()=>status,
+  profileId:()=>profileId,
+  async onSaved(chosen) {
+    examLaunchVersion++;
+    profileId = chosen;
+    localStorage.setItem('la-mesa:perfil',profileId);
+    $('allow-cloud-index').checked = false;
+    aiFailed = sttFailed = ttsFailed = false;
+    await loadStatus();
+  }
+});
 async function loadStatus() {
   try {
     const response = await fetch('/ai/status');
@@ -113,6 +130,7 @@ async function loadStatus() {
   if (!status?.profiles?.some(item=>item.id === profileId)) profileId = status?.defaultProfile || 'demo';
   renderProfiles();
   updateMode();
+  if ($('live-dialog').open) renderLiveDialog();
 }
 const currentProfile = ()=>status?.profiles?.find(item=>item.id === profileId);
 // Devuelve la pieza del perfil (stt, llm o tts) si la resuelve el servidor y está lista.
@@ -161,7 +179,7 @@ function describeProfile() {
   const search = profile.rag;
   $('profile-privacy').textContent = [
     destinations.length ? 'Salen datos hacia: '+destinations.join(', ')+'.' : 'Todo queda en tu computadora.',
-    profile.llm?.sendsTo === 'OpenAI' && profile.llm.available ? 'Para hacerte preguntas, OpenAI recibe fragmentos de los apuntes y tus respuestas.' : '',
+    profile.llm?.sendsTo && profile.llm.available ? 'Para hacerte preguntas, '+profile.llm.sendsTo+' recibe fragmentos de los apuntes y tus respuestas.' : '',
     missing ? missing.reason+' Mientras tanto lo resuelve el navegador.' :
       search && !search.available ? search.reason+' Mientras tanto, la mesa elige los fragmentos de tus apuntes por palabras clave.' : ''
   ].filter(Boolean).join(' ');
@@ -190,11 +208,18 @@ function liveProviders() {
   ].filter(provider=>provider.available);
 }
 function updateMode() {
-  const live = liveProviders().length > 0;
+  const quiz = mode === 'concurso';
+  const providers = liveProviders();
+  const live = providers.length > 0 && !quiz;
+  $('start-live').disabled = quiz;
   $('start-live').classList.toggle('primary',live);
   $('start-live').classList.toggle('secondary',!live);
   $('start').classList.toggle('primary',!live);
   $('start').classList.toggle('secondary',live);
+  $('start').textContent = quiz ? 'Empezar el concurso' : 'Practicar por texto';
+  $('live-availability').textContent = quiz ? 'El concurso se juega tocando las opciones: la voz en vivo no aplica.' :
+    live ? 'La voz en vivo está disponible con '+providers.map(provider=>provider.label).join(' y ')+'.' :
+    'Podés conectar Gemini en Voz en vivo. Para usar OpenAI Realtime, cargá tu clave de OpenAI en Configuración.';
   const label = (currentProfile()?.label || 'Demo sin IA').toUpperCase();
   $('ai-mode').textContent = label+' · '+(aiFailed ? 'IA SIN CONEXIÓN, REPREGUNTAS LOCALES' : usesAi() ? 'IA CONECTADA AL ORAL' : 'REPREGUNTAS LOCALES');
   if (!recorder.recording && !mic) resetMicButton();
@@ -209,6 +234,7 @@ $('allow-cloud-index').onchange = ()=>{ examLaunchVersion++; };
 function renderMode() {
   document.querySelectorAll('input[name=mode]').forEach(input=>{ input.checked = input.value === mode; });
   $('mode-detail').textContent = modes[mode].detail;
+  updateMode();
 }
 document.querySelectorAll('input[name=mode]').forEach(input=>{
   input.onchange = ()=>{
@@ -262,7 +288,8 @@ function describeRival(id) {
   art.hidden = false;
   $('rival-name').textContent = rival.name+' · '+rival.type;
   $('rival-detail').textContent = rival.description+(rival.teaches ?
-    ' En el modo Aprender, te explica antes de preguntar.' : ' En el modo Aprender, te pide que le expliques vos.');
+    ' En el modo Aprender, te explica antes de preguntar.' : ' En el modo Aprender, te pide que le expliques vos.')+
+    (rival.strongLanguage ? ' Lenguaje fuerte.' : '');
 }
 function setPortrait(portrait,id) {
   portrait.classList.toggle('portrait-unusual',id >= 6);
@@ -270,9 +297,15 @@ function setPortrait(portrait,id) {
   portrait.style.setProperty('--row',String(id >= 6 ? 0 : Math.floor(id/3)));
   portrait.style.setProperty('--character-color','#'+roster[id].cloth.toString(16).padStart(6,'0'));
 }
+function seatCount() {
+  const seats = stage.seats.length;
+  return seats ? seats+' de 3' : 'Elegí al menos 1 rival';
+}
 function renderRoster() {
-  $('selection-count').textContent = stage.seats.length + ' de 3';
+  $('selection-count').textContent = seatCount();
   $('to-venue').disabled = !stage.seats.length;
+  $('roster').classList.toggle('has-picks',stage.seats.length > 0);
+  renderSteps();
   $('roster').replaceChildren(...roster.map((ch,id)=>{
     const position = stage.seats.indexOf(id);
     const portrait = node('span');
@@ -283,16 +316,27 @@ function renderRoster() {
     bio.className = 'rival-bio';
     bio.append(node('strong',ch.name),node('span',ch.type),node('small',ch.description));
     const body = [portrait,bio];
+    const tags = node('span');
+    tags.className = 'card-tags';
     if (ch.teaches) {
       const tag = node('span','Enseña');
       tag.className = 'teaches-tag';
-      body.push(tag);
+      tag.title = 'En el modo Aprender, te explica antes de preguntar.';
+      tags.append(tag);
     }
+    if (ch.strongLanguage) {
+      const tag = node('span','Lenguaje fuerte');
+      tag.className = 'strong-tag';
+      tag.title = 'Te insulta todo el tiempo, en broma.';
+      tags.append(tag);
+    }
+    if (tags.children.length) body.push(tags);
     if (position >= 0) {
-      const badge = node('span',String(position+1));
+      const badge = node('span');
       badge.className = 'pick-number';
       badge.setAttribute('aria-hidden','true');
-      body.push(badge);
+      badge.append(node('b','✓'),node('span','En la mesa'));
+      bio.prepend(badge);
     }
     const choice = button(body,ch.name+(ch.teaches ? ', enseña' : ''),position >= 0,()=>toggleRival(id));
     choice.setAttribute('aria-description',ch.description);
@@ -308,7 +352,7 @@ function toggleRival(id) {
   if (position >= 0) stage.seats.splice(position,1);
   else if (stage.seats.length < 3) stage.seats.push(id);
   else {
-    $('selection-count').textContent = 'Mesa llena';
+    $('selection-count').textContent = 'Mesa llena: sacá a uno para sumar otro';
     return;
   }
   renderRoster();
@@ -317,9 +361,36 @@ function toggleRival(id) {
 }
 const stepText = {
   material:['Cargá tus apuntes','Subí el material que querés practicar o arrancá con el ejemplo.'],
-  rivals:['Elegí a tus rivales','Podés sentar hasta tres. Tocá un retrato para ver cómo pregunta.'],
-  venue:['Elegí el escenario','Cambiá de sala y mirá cómo queda tu mesa antes de rendir.']
+  rivals:['Elegí a tus rivales','Tocá un retrato para sumarlo a la mesa, hasta tres. Abajo ves cómo pregunta cada uno.'],
+  venue:['Elegí modo y sala','Definí cómo te toman y dónde. La vista previa muestra tu mesa.']
 };
+const fileLabel = 'Seleccionar archivo';
+// Cada paso hecho muestra un ✓ y lo que elegiste. Se puede ir a cualquier paso que ya tenga lo que necesita.
+function renderSteps() {
+  const notes = !loadingMaterial && /\p{L}{2,}/u.test($('material').value);
+  const seats = stage.seats.length;
+  const label = $('file-label').textContent;
+  const done = [notes, notes && seats > 0, false];
+  const summary = [label === fileLabel ? 'Texto pegado' : label, seats === 1 ? '1 en la mesa' : seats+' en la mesa', ''];
+  const ready = [true, notes, notes && seats > 0];
+  const why = ['', 'Primero cargá tus apuntes', notes ? 'Primero elegí al menos un rival' : 'Primero cargá tus apuntes'];
+  const active = Object.keys(stepText).indexOf(setupStep);
+  $('setup-steps').querySelectorAll('button').forEach((control,i)=>{
+    const current = i === active;
+    control.disabled = !current && !ready[i];
+    control.classList.toggle('done',done[i] && !current);
+    control.querySelector('small').textContent = done[i] && !current ? summary[i] : '';
+    control.title = control.disabled ? why[i] : '';
+    if (current) control.setAttribute('aria-current','step');
+    else control.removeAttribute('aria-current');
+  });
+}
+function goToStep(name) {
+  if (name === 'material') return setStep(name);
+  if (loadingMaterial || !checkNotes({live:true})) return setStep('material');
+  if (name === 'venue' && !stage.seats.length) return setStep('rivals');
+  setStep(name);
+}
 function roomLabel() {
   $('round-label').textContent = venues[stage.venue].name;
 }
@@ -341,12 +412,7 @@ function setStep(name,{focus=true}={}) {
   titleText(...stepText[name]);
   roomLabel();
   $('scene-caption').textContent = name === 'rivals' ? 'Los rivales se suman a medida que los elegís.' : 'Vista previa desde tu silla.';
-  const active = Object.keys(stepText).indexOf(setupStep);
-  $('setup-steps').querySelectorAll('button').forEach((control,i)=>{
-    control.disabled = i > active;
-    if (i === active) control.setAttribute('aria-current','step');
-    else control.removeAttribute('aria-current');
-  });
+  renderSteps();
   if (focus) $('title').focus({preventScroll:true});
   if (name === 'venue') {
     renderFocus();
@@ -420,9 +486,9 @@ function show(name,title,subtitle,status) {
     clearTimeout(micMeterTimer);
     stopAside();
   }
-  for (const id of ['demo','exam','live','failure','results']) {
+  for (const id of ['demo','exam','live','quiz','failure','results']) {
     $(id).hidden = id !== name;
-    $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && (name === 'live' || name === 'demo')) || (id === 'results' && name === 'failure'));
+    $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && ['live','demo','quiz'].includes(name)) || (id === 'results' && name === 'failure'));
   }
   $('step-setup').classList.toggle('current',name==='setup');
   $('layout').dataset.stage = name;
@@ -878,30 +944,93 @@ async function requestSummary(done) {
     return null;
   }
 }
-function summaryPages({comment,suggestions},topics) {
+// La devolución va completa en un solo recorrido: primero el resumen, después cada pregunta.
+function reviewSummary({comment,suggestions},topics) {
+  const section = node('section');
+  section.className = 'review-summary';
+  section.append(node('h3','Comentario de la mesa'),node('p',comment));
   const good = topics.filter(topic=>topic.ok).map(topic=>topic.topic);
-  const review = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
-  return [
-    {label:'Comentario de la mesa',text:comment},
-    ...(good.length ? [{label:'Dominaste',text:good.join('\n')}] : []),
-    ...(review.length ? [{label:'Para repasar',text:review.join('\n')}] : []),
-    ...(suggestions.length ? [{label:'Sugerencias',text:suggestions.map(item=>'• '+item).join('\n')}] : [])
-  ];
+  const weak = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
+  const groups = [['Dominaste',good,'good'],['Para repasar',weak,'weak']].filter(([,list])=>list.length);
+  if (groups.length) {
+    const columns = node('div');
+    columns.className = 'review-topics';
+    columns.append(...groups.map(([label,list,kind])=>{
+      const group = node('div');
+      const items = node('ul');
+      items.className = 'topic-chips';
+      items.dataset.kind = kind;
+      items.append(...list.map(topic=>node('li',topic)));
+      group.append(node('h4',label),items);
+      return group;
+    }));
+    section.append(columns);
+  }
+  if (suggestions.length) {
+    const list = node('ul');
+    list.className = 'review-suggestions';
+    list.append(...suggestions.map(item=>node('li',item)));
+    section.append(node('h4','Sugerencias'),list);
+  }
+  return section;
 }
-function answerPages({item,answer}) {
+function reviewAnswer({item,answer},index) {
   const {evaluation} = answer;
-  const criteria = evaluation.criteria?.map((met,i)=>(met ? '✓ ' : '✗ ')+item.ch.rubric[i]).join('\n');
-  const detail = [answer.feedback,evaluation.missing && 'Te faltó: '+evaluation.missing,criteria].filter(Boolean).join('\n');
-  return [
-    ...(item.explanation ? [{label:item.ch.name+' · Explicación',text:item.explanation}] : []),
-    {label:item.ch.name+' · Pregunta',text:item.question},
-    {label:'Tu respuesta'+(answer.usedHint ? ' · con pista' : ''),text:answer.value || 'Sin respuesta.'},
-    {label:'Evaluación · '+verdictLabel(evaluation),text:detail || 'Pasaste la pregunta.'},
-    {label:'Extracto de tus apuntes',text:item.source.quote},
-    ...consultedPages(item,answer)
-  ];
+  const card = node('li');
+  card.className = 'review-item';
+  const header = node('header');
+  const chip = node('span',verdictLabel(evaluation));
+  chip.className = 'verdict-chip';
+  chip.dataset.verdict = evaluation.verdict;
+  header.append(node('span',String(index+1)),node('strong',item.ch.name),chip);
+  header.firstChild.className = 'review-number';
+  card.append(header);
+  if (item.explanation) {
+    const explanation = node('p',item.explanation);
+    explanation.className = 'review-explanation';
+    card.append(explanation);
+  }
+  const question = node('p',item.question);
+  question.className = 'review-question';
+  card.append(question);
+  const reply = node('div');
+  reply.className = 'review-answer';
+  reply.append(node('span','Tu respuesta'+(answer.usedHint ? ' · con pista' : '')),node('p',answer.value || 'Sin respuesta.'));
+  card.append(reply);
+  const verdict = node('div');
+  verdict.className = 'review-evaluation';
+  if (answer.feedback) verdict.append(node('p',answer.feedback));
+  if (evaluation.missing) verdict.append(node('p','Te faltó: '+evaluation.missing));
+  if (evaluation.criteria?.length) {
+    const criteria = node('ul');
+    criteria.className = 'review-criteria';
+    criteria.append(...evaluation.criteria.map((met,i)=>{
+      const entry = node('li',item.ch.rubric[i]);
+      entry.dataset.met = String(Boolean(met));
+      return entry;
+    }));
+    verdict.append(criteria);
+  }
+  if (!verdict.childElementCount) verdict.append(node('p','Pasaste la pregunta.'));
+  card.append(verdict);
+  const source = node('details');
+  source.className = 'review-source';
+  const consulted = consultedPages(item,answer);
+  source.append(node('summary','Según tus apuntes'),node('blockquote',item.source.quote),
+    ...(consulted.length ? [node('p','También consultó:'),...consulted.map(page=>node('blockquote',page.text))] : []));
+  card.append(source);
+  return card;
 }
-// Hasta dos fragmentos más que encontró la búsqueda en los apuntes, cada uno en su página.
+function renderReview(summary,topics,done) {
+  const box = $('review');
+  const scroll = box.scrollTop;
+  const answers = node('ol');
+  answers.className = 'review-answers';
+  answers.append(...done.map(reviewAnswer));
+  box.replaceChildren(reviewSummary(summary,topics),...(done.length ? [node('h3','Tus respuestas'),answers] : []));
+  box.scrollTop = scroll;
+}
+// Hasta dos fragmentos más que encontró la búsqueda en los apuntes.
 function consultedPages(item,answer) {
   const sources = answer.sources?.length ? answer.sources : item.sources || [];
   const start = item.source.quote.slice(0,60);
@@ -950,13 +1079,8 @@ async function finish() {
     (byRules ? ' Sin IA, la evaluación compara tus palabras con las de tus apuntes.' : '');
   $('result-summary').textContent = base;
   const version = ++summaryVersion;
-  // Cuando llega el comentario de la IA, se reemplaza sin mover la página que se está leyendo.
-  const render = (summary,keepPage)=>{
-    const index = keepPage ? reviewIndex : 0;
-    setReview([...summaryPages(summary,topics),...done.flatMap(answerPages)]);
-    reviewIndex = Math.min(index,reviewPages.length-1);
-    renderReview();
-  };
+  // Cuando llega el comentario de la IA, se reemplaza sin mover lo que se está leyendo.
+  const render = summary=>renderReview(summary,topics,done);
   // Quien preside la mesa, en la primera silla, lee el comentario.
   const read = ({comment,suggestions})=>{
     stage.active = 0;
@@ -966,7 +1090,8 @@ async function finish() {
     if (voice) speak();
   };
   const local = localSummary(done,topics);
-  render(local,false);
+  $('review').scrollTop = 0;
+  render(local);
   if (!usesAi() || !answered) {
     read(local);
     return;
@@ -975,42 +1100,19 @@ async function finish() {
   const summary = await requestSummary(done);
   if (version !== summaryVersion || $('results').hidden) return;
   $('result-summary').textContent = base;
-  if (summary) render(summary,true);
+  if (summary) render(summary);
   read(summary || local);
 }
-let reviewPages = [], reviewIndex = 0;
-function setReview(content) {
+function resetLiveReview() {
   $('live-review').hidden = true;
   $('save-transcript').hidden = true;
   $('review').hidden = false;
   liveReview = [];
   $('live-review-lines').replaceChildren();
-  reviewIndex = 0;
-  reviewPages = content.flatMap(({label,text})=>{
-    const pages = [];
-    let rest = text.trim();
-    while (rest) {
-      const boundary = rest.length > 260 ? rest.lastIndexOf(' ',260) : rest.length;
-      const split = boundary > 30 ? boundary : Math.min(rest.length,260);
-      pages.push({label,text:rest.slice(0,split)});
-      rest = rest.slice(split).trimStart();
-    }
-    return pages;
-  });
-  renderReview();
+  $('review').replaceChildren();
 }
-function renderReview() {
-  const page = reviewPages[reviewIndex];
-  $('review').replaceChildren(...(page ? [node('h3',page.label),node('p',page.text)] : []));
-  $('review-nav').hidden = reviewPages.length < 2;
-  $('review-count').textContent = (reviewIndex+1)+' / '+reviewPages.length;
-  $('review-prev').disabled = reviewIndex === 0;
-  $('review-next').disabled = reviewIndex >= reviewPages.length-1;
-}
-$('review-prev').onclick = ()=>{ reviewIndex--; renderReview(); };
-$('review-next').onclick = ()=>{ reviewIndex++; renderReview(); };
 $('setup-steps').querySelectorAll('button').forEach(control=>{
-  control.onclick = ()=>setStep(control.dataset.go);
+  control.onclick = ()=>goToStep(control.dataset.go);
 });
 $('to-rivals').onclick = ()=>{
   if (!loadingMaterial && checkNotes({live:true})) setStep('rivals');
@@ -1067,7 +1169,8 @@ function localFollowUp(item,value,matches) {
   const excerpt = parts.slice(0,18).join(' ').replace(/[.!?]+$/,'');
   const missing = item.source.keys.find(word=>!matches.includes(word));
   const lead = 'Dijiste «'+excerpt+(parts.length>18 ? '…»' : '»')+'. ';
-  return lead + item.ch.followUp(topic,termFor(item.source,missing));
+  const filler = item.ch.filler();
+  return (filler ? filler+' ' : '') + lead + item.ch.followUp(topic,termFor(item.source,missing));
 }
 // Sin IA: cuántas de las primeras palabras clave del fragmento usó la respuesta.
 function localEvaluation(item,matches) {
@@ -1190,17 +1293,31 @@ function updateMaterialControls() {
   $('material-count').textContent = count+' '+(count === 1 ? 'palabra' : 'palabras');
   $('to-rivals').disabled = $('quick-live').disabled = loadingMaterial;
 }
+function setupStatus(text,tone = '') {
+  $('setup-status').textContent = text;
+  $('setup-status').dataset.tone = tone;
+}
 function setMaterial(value,label) {
   $('allow-cloud-index').checked = false;
   $('material').value = value.slice(0,200000);
   $('file-label').textContent = label;
-  $('setup-status').textContent = 'Material listo.';
   updateMaterialControls();
+  setupStatus('Material listo.','ok');
+  const topics = extract($('material').value).length;
+  renderUpload(topics ? (topics === 1 ? '1 tema' : topics+' temas')+' · tocá para cambiar el archivo' : 'Material listo · tocá para cambiar el archivo');
+}
+/** La tarjeta de carga muestra si ya hay material: un ✓, el nombre y cuántos temas encontró. */
+function renderUpload(loaded = '') {
+  $('upload').classList.toggle('loaded',Boolean(loaded));
+  $('upload-icon').textContent = loaded ? '✓' : '↥';
+  $('file-hint').textContent = loaded || 'Arrastrá un PDF, TXT o Markdown · hasta 10 MB';
+  $('sample-line').hidden = Boolean(loaded);
+  if (!loaded) $('file-label').textContent = fileLabel;
+  renderSteps();
 }
 $('sample').onclick = ()=>{
   uploadVersion++;
   loadingMaterial = false;
-  $('to-rivals').disabled = false;
   setMaterial(example,'Ejemplo · Ciclo del agua');
 };
 $('material').oninput = ()=>{
@@ -1208,8 +1325,8 @@ $('material').oninput = ()=>{
   uploadVersion++;
   loadingMaterial = false;
   updateMaterialControls();
-  $('file-label').textContent = 'Seleccionar archivo';
-  $('setup-status').textContent = '';
+  setupStatus('');
+  renderUpload();
 };
 $('upload').onclick = ()=>$('file').click();
 $('file').onchange = ()=>{
@@ -1232,7 +1349,7 @@ upload.ondrop = event=>{
   event.preventDefault();
   delete upload.dataset.drag;
   if (event.dataTransfer.files.length > 1) {
-    $('setup-status').textContent = 'Soltá un archivo por vez.';
+    setupStatus('Soltá un archivo por vez.','error');
     return;
   }
   loadMaterial(event.dataTransfer.files[0]);
@@ -1241,7 +1358,8 @@ async function loadMaterial(file) {
   const version = ++uploadVersion;
   loadingMaterial = true;
   updateMaterialControls();
-  $('setup-status').textContent = 'Leyendo material…';
+  setupStatus('Leyendo material…');
+  renderSteps();
   try {
     if (file.size > 10_000_000) throw Error('El archivo supera los 10 MB.');
     let value;
@@ -1254,11 +1372,12 @@ async function loadMaterial(file) {
     if (!value.trim()) throw Error('El archivo está vacío.');
     if (version === uploadVersion) setMaterial(value,file.name);
   } catch (error) {
-    if (version === uploadVersion) $('setup-status').textContent = error.message;
+    if (version === uploadVersion) setupStatus(error.message,'error');
   } finally {
     if (version === uploadVersion) {
       loadingMaterial = false;
       updateMaterialControls();
+      renderSteps();
     }
   }
 }
@@ -1266,7 +1385,7 @@ function checkNotes({live = false} = {}) {
   const text = $('material').value;
   sources = extract(text);
   if (!sources.length && !(live && /\p{L}{2,}/u.test(text))) {
-    $('setup-status').textContent = 'Agregá material con contenido o probá el ejemplo.';
+    setupStatus('Agregá material con contenido o probá el ejemplo.','error');
     return false;
   }
   save(notesKey,{text:$('material').value,label:$('file-label').textContent});
@@ -1283,31 +1402,39 @@ $('forget').onclick = ()=>{
   localStorage.removeItem(progressKey);
   progress = {};
   $('material').value = '';
-  $('file-label').textContent = 'Seleccionar archivo';
-  $('setup-status').textContent = $('material-dialog-status').textContent = 'Se borraron los apuntes y el progreso de este navegador.';
+  const message = 'Se borraron los apuntes y el progreso de este navegador.';
+  $('material-dialog-status').textContent = message;
+  setupStatus(message,'ok');
   updateMaterialControls();
+  renderUpload();
   renderSaved();
 };
-$('clear-index').onclick = async()=>{
-  const button = $('clear-index');
-  button.disabled = true;
-  $('material-dialog-status').textContent = 'Borrando los índices locales…';
+const indexButtons = [$('clear-index'),$('settings-clear-index')];
+async function clearIndex(button) {
+  const status = $(button === $('clear-index') ? 'material-dialog-status' : 'settings-status');
+  const indexStatus = (text,tone = '')=>{
+    status.textContent = text;
+    status.dataset.tone = tone;
+  };
+  for (const control of indexButtons) control.disabled = true;
+  indexStatus('Borrando los índices locales…');
   try {
     const response = await fetch('/rag/index',{method:'DELETE'});
     if (!response.ok) throw Error();
     collection = null;
-    $('material-dialog-status').textContent = 'Se borraron todos los índices de apuntes del servicio local.';
+    indexStatus('Se borraron todos los índices de apuntes del servicio local.','ok');
   } catch {
-    $('material-dialog-status').textContent = 'No se pudieron borrar los índices. Verificá que el servicio local esté activo y volvé a intentar.';
+    indexStatus('No se pudieron borrar los índices. Verificá que el servicio local esté activo y volvé a intentar.','error');
   } finally {
-    button.disabled = false;
+    for (const control of indexButtons) control.disabled = false;
   }
-};
+}
+for (const button of indexButtons) button.onclick = ()=>clearIndex(button);
 function restoreNotes() {
   const saved = readSaved(notesKey);
   if (typeof saved?.text !== 'string' || !saved.text.trim()) return;
-  setMaterial(saved.text,saved.label && saved.label !== 'Seleccionar archivo' ? saved.label : 'Tus apuntes');
-  $('setup-status').textContent = 'Seguís con los apuntes de la última vez.';
+  setMaterial(saved.text,saved.label && saved.label !== fileLabel ? saved.label : 'Tus apuntes');
+  setupStatus('Seguís con los apuntes de la última vez.','ok');
 }
 function prepareNotes(options) {
   if (!checkNotes(options)) {
@@ -1505,6 +1632,7 @@ function renderLiveDialog() {
   $('live-setup').hidden = providers.some(provider=>provider.id === 'gemini');
   $('live-options').hidden = providers.length === 0;
   $('connect-live').hidden = providers.length === 0;
+  $('live-settings-link').hidden = providers.some(provider=>provider.id === 'openai');
   $('live-material-limit').hidden = selectedLiveMaterial().length <= 48000;
   describeLiveProvider();
 }
@@ -1516,14 +1644,18 @@ function describeLiveProvider() {
 }
 $('live-provider').onchange = describeLiveProvider;
 $('start-live').onclick = ()=>{
-  if (!prepareNotes({live:true})) return;
+  if (mode === 'concurso' || !prepareNotes({live:true})) return;
   $('live-dialog-status').textContent = '';
   renderLiveDialog();
   $('live-dialog').showModal();
-  loadStatus().then(()=>{ if ($('live-dialog').open) renderLiveDialog(); });
+  loadStatus();
 };
 $('quick-live').onclick = ()=>{
   if (loadingMaterial || !checkNotes({live:true})) return;
+  if (mode === 'concurso') {
+    mode = 'practicar';
+    renderMode();
+  }
   if (!stage.seats.length) {
     stage.seats = ['vega','molina','tobi'].map(id=>roster.findIndex(character=>character.id === id)).filter(id=>id >= 0);
     renderRoster();
@@ -1740,7 +1872,7 @@ function endLive() {
   $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
   $('result-summary').textContent = liveHistory.length ? 'Repasá las intervenciones de la mesa y tus respuestas.' : 'La sesión terminó sin una transcripción.';
   liveReview = liveHistory.slice();
-  $('review').hidden = $('review-nav').hidden = true;
+  $('review').hidden = true;
   $('live-review').hidden = $('save-transcript').hidden = liveReview.length === 0;
   $('live-review-lines').replaceChildren(...liveReview.map(({speaker,text,partial,feedback})=>{
     const line = node('li');
@@ -1823,12 +1955,329 @@ async function startExam(pool,trigger) {
   else if (ragFailed) $('exam-status').textContent = 'No se pudo preparar la búsqueda en tus apuntes: la mesa usa los fragmentos que coinciden por palabras clave.';
   $('title').focus({preventScroll:true});
 }
-$('start').onclick = ()=>{
-  if (prepareNotes()) startExam(prioritize(focusPool()),$('start'));
+// El concurso: preguntas de cuatro opciones con un premio que crece. Conduce la mesa, uno por pregunta.
+let game = null, stopTimer;
+const letters = 'ABCD';
+// Cuánto se tarda en revelar si acertaste: el suspenso es parte del juego.
+const quizSuspense = 1400;
+const quizLevel = i=>game.count > 1 ? Math.round(1+9*i/(game.count-1)) : 1;
+function quizHost(i) {
+  const slot = i % stage.seats.length;
+  return {slot,ch:roster[stage.seats[slot]]};
+}
+/** Con IA, la pregunta la arma quien conduce; si no hay IA o falla, sale de los apuntes. */
+async function quizQuestion(i) {
+  const current = game, host = quizHost(i);
+  if (usesAi()) {
+    const source = current.pool[i % current.pool.length];
+    try {
+      const response = await fetch('/ai/quiz',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          profile:profileId, character:roster.indexOf(host.ch), level:quizLevel(i),
+          topic:source.topic, passage:source.quote, notes:relatedNotes(source), previous:current.asked.slice(-10)
+        })
+      });
+      if (!response.ok) throw Error('IA no disponible');
+      return {...host,...await response.json(),source,quote:'',by:'ia'};
+    } catch {
+      if (current === game) {
+        aiFailed = true;
+        updateMode();
+      }
+    }
+  }
+  const local = current.local[i];
+  return local ? {...host,...local,intro:'',by:'reglas'} : null;
+}
+async function startQuiz(pool,trigger) {
+  trigger.disabled = true;
+  const launch = ++examLaunchVersion;
+  await modeReady;
+  trigger.disabled = false;
+  if (launch !== examLaunchVersion) return;
+  aiFailed = false;
+  const local = localQuestions(pool);
+  if (!usesAi() && !local.length) {
+    $('venue-status').textContent = 'Para jugar sin IA, tus apuntes necesitan al menos cuatro temas escritos como «Tema: definición».';
+    return;
+  }
+  $('venue-status').textContent = '';
+  resetOutcome();
+  stopClip();
+  stopSpeech();
+  const count = usesAi() ? prizes.length : local.length;
+  game = {pool,local,count,ladder:ladder(count),index:0,reached:0,asked:[],results:[],removed:[],
+    used:{fifty:false,people:false},item:null,next:null,phase:'loading'};
+  updateMode();
+  show('quiz','Concurso','Elegí una de las cuatro opciones. Si errás, te llevás lo asegurado.','CONCURSO EN CURSO');
+  await quizAdvance();
+  $('title').focus({preventScroll:true});
+}
+function quizLadder() {
+  const {steps,safe} = game.ladder;
+  $('quiz-ladder').replaceChildren(...steps.map((amount,i)=>{
+    const step = node('li',money(amount));
+    step.dataset.state = i < game.reached ? 'done' : i === game.index ? 'current' : 'next';
+    if (i === safe) step.dataset.safe = '';
+    step.title = 'Pregunta '+(i+1)+': '+money(amount)+(i === safe ? ', queda asegurado' : '');
+    return step;
+  }));
+  $('quiz-amount').textContent = money(steps[game.index]);
+  $('quiz-safe').textContent = safe < 0 ? '' : game.reached > safe ? 'Asegurado: '+money(steps[safe]) :
+    'Se asegura en la pregunta '+(safe+1);
+  clearTimeout(stopTimer);
+  delete $('quiz-stop').dataset.confirm;
+  const banked = winnings(game.ladder,game.reached);
+  $('quiz-stop').textContent = banked ? 'Me planto con '+money(banked) : 'Me retiro';
+}
+function quizLifelines(active) {
+  for (const [id,used] of [['quiz-fifty',game.used.fifty],['quiz-people',game.used.people]]) {
+    $(id).disabled = !active || used;
+    $(id).classList.toggle('used',used);
+  }
+  $('quiz-stop').hidden = !active;
+}
+async function quizAdvance() {
+  const current = game, i = current.index, host = quizHost(i);
+  current.phase = 'loading';
+  quizLadder();
+  quizLifelines(false);
+  $('quiz-host').textContent = host.ch.name+' · Pregunta '+(i+1)+' de '+current.count;
+  $('round-label').textContent = 'PREGUNTA '+(i+1)+' / '+current.count;
+  for (const id of ['quiz-line','quiz-question']) $(id).textContent = '';
+  $('quiz-quote').hidden = $('quiz-source').hidden = $('quiz-after').hidden = true;
+  $('quiz-options').replaceChildren();
+  // En el teléfono el panel quedó abajo, en el botón: la pregunta nueva se lee desde arriba.
+  $('quiz').scrollTop = 0;
+  $('quiz-status').textContent = usesAi() ? host.ch.name+' está preparando la pregunta…' : '';
+  stage.active = host.slot;
+  renderCast();
+  const item = await (current.next || quizQuestion(i));
+  current.next = null;
+  if (current !== game) return;
+  // Se cortó la IA y no quedan preguntas armadas desde los apuntes.
+  if (!item) finishQuiz('planted','Se cortó la IA y tus apuntes no alcanzan para seguir sin ella.');
+  else quizShow(item);
+}
+function localIntro(item,i) {
+  const filler = item.ch.filler();
+  const line = i === 0 ? 'Arranca el concurso.' : i === game.count-1 ? 'La última. Si acertás, te llevás el millón.' :
+    i === game.ladder.safe ? 'Si acertás esta, la plata queda asegurada.' : ['Vamos con la siguiente.','Atención a esta.','Pensala bien.','Otra más.'][i%4];
+  return (filler ? filler+' ' : '')+line;
+}
+function quizShow(item) {
+  const i = game.index;
+  Object.assign(item,arrange(item));
+  item.intro ||= localIntro(item,i);
+  game.item = item;
+  game.removed = [];
+  game.asked.push(item.question);
+  game.phase = 'ask';
+  quizLadder();
+  quizLifelines(true);
+  $('quiz-line').textContent = item.intro;
+  $('quiz-question').textContent = item.question;
+  $('quiz-quote').hidden = !item.quote;
+  $('quiz-quote').textContent = item.quote;
+  $('quiz-options').classList.toggle('long',item.options.some(option=>option.length > 38));
+  $('quiz-options').replaceChildren(...item.options.map((option,index)=>{
+    const votes = node('small');
+    votes.className = 'votes';
+    const choice = button([node('b',letters[index]),node('span',option),votes],letters[index]+': '+option,false,()=>quizChoose(index));
+    choice.removeAttribute('aria-pressed');
+    choice.className = 'quiz-option';
+    return choice;
+  }));
+  $('quiz-status').textContent = aiFailed && item.by !== 'ia' ? 'Se cortó la IA: seguimos con preguntas armadas desde tus apuntes.' : '';
+  $('scene-caption').textContent = item.ch.name+' conduce el concurso.';
+  // Las opciones se leen si son cortas, como en la tele.
+  const read = item.options.join('').length < 170 ? item.options.map((option,index)=>letters[index]+': '+option+'.').join(' ') : '';
+  speech = {ch:item.ch,text:['Pregunta '+(i+1)+', por '+spokenMoney(game.ladder.steps[i])+'.',item.intro,item.question,item.quote,read].filter(Boolean).join(' ')};
+  if (voice) speak();
+  // Mientras pensás, la mesa ya prepara la siguiente.
+  if (i+1 < game.count) game.next = quizQuestion(i+1);
+}
+function quizChoose(index) {
+  if (game?.phase !== 'ask' || game.removed.includes(index)) return;
+  const current = game, choices = [...$('quiz-options').children];
+  current.phase = 'locked';
+  stopSpeech();
+  quizLifelines(false);
+  for (const choice of choices) choice.disabled = true;
+  choices[index].dataset.state = 'locked';
+  $('quiz-status').textContent = 'Respuesta '+letters[index]+'…';
+  setTimeout(()=>{ if (current === game) quizReveal(index); },quizSuspense);
+}
+function quizReveal(index) {
+  const item = game.item, i = game.index, right = index === item.correct, last = i+1 === game.count;
+  const choices = [...$('quiz-options').children];
+  choices[item.correct].dataset.state = 'correct';
+  if (!right) choices[index].dataset.state = 'wrong';
+  game.results.push({item,chosen:item.options[index],right,amount:game.ladder.steps[i]});
+  if (right) game.reached = i+1;
+  game.phase = right && !last ? 'right' : 'over';
+  quizLadder();
+  const filler = item.ch.filler();
+  const correct = 'la '+letters[item.correct]+': «'+item.options[item.correct]+'»';
+  const line = right ? item.reactionRight || (filler ? filler+' ' : '')+'¡Correcto!' :
+    (item.reactionWrong || (filler ? filler+' ' : '')+'No.')+' La correcta era '+correct+'.';
+  $('quiz-line').textContent = line;
+  $('quiz-status').textContent = right ? 'Ganaste '+money(game.ladder.steps[i])+'.' : '';
+  $('quiz-source-text').textContent = [item.explanation,'«'+item.source.quote+'»'].filter(Boolean).join('\n\n');
+  $('quiz-source').open = false;
+  $('quiz-source').hidden = false;
+  $('quiz-after').hidden = false;
+  $('quiz-next').textContent = !right ? 'Ver el resultado' : last ? 'Ver el premio' : 'Siguiente pregunta';
+  speech = {ch:item.ch,text:line+(right ? ' Tenés '+spokenMoney(game.ladder.steps[i])+'.' : '')};
+  if (voice) speak();
+  $('quiz-next').focus({preventScroll:true});
+  // En una pantalla chica, el botón para seguir puede quedar fuera de la vista.
+  $('quiz-after').scrollIntoView({block:'nearest'});
+}
+// Con el teclado: A, B, C o D eligen la opción.
+document.addEventListener('keydown',event=>{
+  if ($('quiz').hidden || game?.phase !== 'ask' || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (event.target.closest?.('input,textarea,select,dialog')) return;
+  const index = letters.indexOf(event.key.toUpperCase());
+  if (index >= 0 && event.key.length === 1) quizChoose(index);
+});
+$('quiz-next').onclick = ()=>{
+  if (!game) return;
+  if (game.phase === 'over') finishQuiz(game.reached === game.count ? 'won' : 'failed');
+  else if (game.phase === 'right') {
+    game.index++;
+    quizAdvance();
+  }
 };
-$('review-weak').onclick = ()=>startExam(sources.filter(source=>weakTopics.includes(source.topic)),$('review-weak'));
+$('quiz-repeat').onclick = ()=>{
+  if (speech) speak();
+};
+$('quiz-fifty').onclick = ()=>{
+  if (game?.phase !== 'ask' || game.used.fifty) return;
+  game.used.fifty = true;
+  game.removed = fiftyFifty(game.item.correct);
+  const choices = [...$('quiz-options').children];
+  for (const index of game.removed) {
+    choices[index].disabled = true;
+    choices[index].dataset.state = 'removed';
+    choices[index].querySelector('.votes').textContent = '';
+    choices[index].style.removeProperty('--votes');
+  }
+  quizLifelines(true);
+  const left = [0,1,2,3].filter(index=>!game.removed.includes(index)).map(index=>letters[index]);
+  const line = 'Quedan la '+left[0]+' y la '+left[1]+'.';
+  $('quiz-status').textContent = '50/50: '+line;
+  speech = {ch:game.item.ch,text:line};
+  if (voice) speak();
+};
+$('quiz-people').onclick = ()=>{
+  if (game?.phase !== 'ask' || game.used.people) return;
+  game.used.people = true;
+  const alive = [0,1,2,3].filter(index=>!game.removed.includes(index));
+  const votes = audience(game.item.correct,alive,quizLevel(game.index));
+  const choices = [...$('quiz-options').children];
+  for (const [index,share] of Object.entries(votes)) {
+    choices[index].style.setProperty('--votes',share+'%');
+    choices[index].querySelector('.votes').textContent = share+'%';
+  }
+  quizLifelines(true);
+  const [top,share] = Object.entries(votes).sort((a,b)=>b[1]-a[1])[0];
+  const line = 'La gente votó: el '+share+'% dice la '+letters[top]+'.';
+  $('quiz-status').textContent = line;
+  speech = {ch:game.item.ch,text:line};
+  if (voice) speak();
+};
+// Plantarse pide un segundo toque, para no perder el premio por un toque sin querer.
+$('quiz-stop').onclick = ()=>{
+  if (game?.phase !== 'ask') return;
+  if ($('quiz-stop').dataset.confirm) {
+    finishQuiz('planted');
+    return;
+  }
+  const banked = winnings(game.ladder,game.reached);
+  $('quiz-stop').dataset.confirm = 'true';
+  $('quiz-stop').textContent = banked ? '¿Seguro? Tocá de nuevo y te llevás '+money(banked) : '¿Seguro? Tocá de nuevo para retirarte';
+  stopTimer = setTimeout(()=>{ if (game?.phase === 'ask') quizLadder(); },4000);
+};
+function quizReviewItem({item,chosen,right,amount},index) {
+  const card = node('li');
+  card.className = 'review-item';
+  const header = node('header');
+  const chip = node('span',right ? 'Correcta' : 'Incorrecta');
+  chip.className = 'verdict-chip';
+  chip.dataset.verdict = right ? 'correcta' : 'incorrecta';
+  header.append(node('span',String(index+1)),node('strong',item.ch.name+' · por '+money(amount)),chip);
+  header.firstChild.className = 'review-number';
+  const question = node('p',[item.question,item.quote].filter(Boolean).join('\n'));
+  question.className = 'review-question';
+  const reply = node('div');
+  reply.className = 'review-answer';
+  reply.append(node('span','Tu respuesta'),node('p',chosen));
+  const verdict = node('div');
+  verdict.className = 'review-evaluation';
+  if (!right) verdict.append(node('p','La correcta: '+item.options[item.correct]));
+  if (item.explanation) verdict.append(node('p',item.explanation));
+  const source = node('details');
+  source.className = 'review-source';
+  source.append(node('summary','Según tus apuntes'),node('blockquote',item.source.quote));
+  card.append(header,question,reply,...(verdict.childElementCount ? [verdict] : []),source);
+  return card;
+}
+function finishQuiz(reason,note = '') {
+  const current = game;
+  game = null;
+  clearTimeout(stopTimer);
+  stopSpeech();
+  const amount = winnings(current.ladder,current.reached,{failed:reason === 'failed'});
+  const done = current.results, good = done.filter(entry=>entry.right).length;
+  const heading = reason === 'won' ? '¡Ganaste el millón!' : reason === 'planted' ? (amount ? 'Te plantaste' : 'Te retiraste') :
+    amount ? 'Te llevás lo asegurado' : 'Te vas sin premio';
+  show('results','Terminó el concurso','Repasá las preguntas junto con tus apuntes.','CONCURSO TERMINADO');
+  $('result-eyebrow').textContent = 'RESULTADO DEL CONCURSO';
+  $('result-title').textContent = heading;
+  $('round-label').textContent = 'RESULTADO';
+  $('scene-caption').textContent = 'Terminó el concurso.';
+  $('result-grade').hidden = false;
+  $('result-grade').replaceChildren(document.createTextNode(money(amount)),node('span','Premio'));
+  const byRules = done.some(entry=>entry.item.by !== 'ia');
+  $('result-summary').textContent = [note,'Acertaste '+good+' de '+done.length+(done.length === 1 ? ' pregunta.' : ' preguntas.'),
+    byRules ? 'Sin IA, las preguntas salen de las definiciones de tus apuntes.' : ''].filter(Boolean).join(' ');
+  saveProgress(done.map(({item,right})=>({item,answer:{evaluation:{verdict:right ? 'correcta' : 'incorrecta'}}})));
+  const topics = [...done.reduce((all,{item,right})=>{
+    const topic = item.source.topic;
+    all.set(topic,{topic,ok:right && (all.get(topic)?.ok ?? true)});
+    return all;
+  },new Map()).values()];
+  weakTopics = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
+  $('review-weak').hidden = !weakTopics.length;
+  const result = format=>reason === 'won' ? 'Acertaste todas y te llevás '+format(amount)+'.' :
+    reason === 'planted' ? (amount ? 'Te plantaste con '+format(amount)+'.' : 'Te retiraste sin premio.') :
+    'Te equivocaste en la pregunta '+done.length+'. '+(amount ? 'Te llevás lo asegurado: '+format(amount)+'.' : 'Te vas sin premio.');
+  const suggestions = done.filter(entry=>!entry.right).map(({item})=>item.options[item.correct] === item.source.topic ?
+    'Repasá la definición de «'+item.source.topic+'».' : 'Repasá «'+item.source.topic+'»: la respuesta era «'+item.options[item.correct]+'».');
+  const list = node('ol');
+  list.className = 'review-answers';
+  list.append(...done.map(quizReviewItem));
+  $('review').replaceChildren(reviewSummary({comment:result(money),suggestions},topics),...(done.length ? [node('h3','Tus respuestas'),list] : []));
+  $('review').scrollTop = 0;
+  // Quien preside la mesa anuncia el premio.
+  stage.active = 0;
+  renderCast();
+  const ch = roster[stage.seats[0]], filler = ch.filler();
+  speech = {ch,text:(filler ? filler+' ' : '')+result(spokenMoney)};
+  if (voice) speak();
+}
+$('start').onclick = ()=>{
+  if (!prepareNotes()) return;
+  if (mode === 'concurso') startQuiz(prioritize(focusPool()),$('start'));
+  else startExam(prioritize(focusPool()),$('start'));
+};
+// En el concurso, lo que costó va primero; el resto completa las preguntas.
+$('review-weak').onclick = ()=>mode === 'concurso' ? startQuiz(prioritize(focusPool()),$('review-weak')) :
+  startExam(sources.filter(source=>weakTopics.includes(source.topic)),$('review-weak'));
 $('restart').onclick = ()=>{
-  setReview([]);
+  resetLiveReview();
   resetOutcome();
   stopSpeech();
   stage.active = -1;
@@ -1844,7 +2293,7 @@ $('sound').onclick = ()=>{
   clip.muted = !voice;
   if (!voice && stage.asideSpeaking) stopAside();
   if (savedSetup || !$('failure').hidden) return;
-  if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('results').hidden) && !busy) speak();
+  if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('quiz').hidden || !$('results').hidden) && !busy) speak();
 };
 async function startRecording() {
   const request = ++recordingRequest;

@@ -15,18 +15,19 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ **Ver demo**: escena guionada sobre el ciclo del agua, con voces grabadas, pausa y avance manual
 - ✅ **Escuchar voz**: muestra grabada de cada personaje al elegir rivales
 - ✅ Elegir de 1 a 3 rivales entre 9 personajes
+- ✅ Forma de hablar propia de cada personaje (manera, muletillas, lo que evita y frases de muestra), con IA, en vivo y sin IA
 - ✅ Elegir uno de 6 escenarios (UTN, Harvard, Colegio Arcano, Estación orbital, Aula submarina, Bodegón)
 - ✅ Vista previa de la mesa 3D (Three.js) con los personajes elegidos
 - ✅ Elegir el perfil de voz e IA, con el detalle de cada pieza y los datos que salen de la computadora
 - ✅ Elegir qué practicar en **Temas**: las unidades, si los apuntes tienen títulos (`# …`, `Unidad 2…`, `Tema 3…`), o cada tema. Por defecto, todo el material.
 - ✅ Recordar los últimos apuntes en el navegador para seguir la próxima vez. **Borrar** elimina lo guardado.
-- ✅ Elegir el modo de sesión: aprender, practicar o rendir (ver punto 4). El navegador lo recuerda.
+- ✅ Elegir el modo de sesión: aprender, practicar, rendir o concurso (ver punto 4). El navegador lo recuerda.
 - ⬜ Configurar cuántos turnos tiene cada personaje
 
 ## 2. Personajes
 
 - ✅ 9 personajes con nombre, tipo, personalidad, plantilla de pregunta y repregunta local
-  - Dra. Vega (precisión), Prof. Molina (paciente), Lic. Rojas (casos), Lola (de cero), Dr. Salvatierra (teoría), Profe Cruz (contraejemplos), Tobi (nene de 9 años), Zeta (alien), Pipo (payaso serio)
+  - Dra. Vega (precisión y lenguaje fuerte), Prof. Molina (paciente), Lic. Rojas (casos), Lola (de cero), Dr. Salvatierra (teoría), Profe Cruz (contraejemplos), Tobi (nene de 9 años), Zeta (alien), Pipo (payaso serio)
 - ✅ Voz y estilo de habla propios en modo vivo (voces de OpenAI)
 - ✅ Voz propia en modo texto: cada personaje lee su reacción y su pregunta con su voz de Edge TTS, Piper u OpenAI, según el perfil. Sin voz del servidor, usa la del navegador con su velocidad y tono.
 - ✅ Mapa de voces por proveedor (navegador, OpenAI, Edge y Piper) para cada personaje
@@ -35,6 +36,7 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ Rol "docente": seis personajes explican un fragmento con su estilo (`teach`) y después preguntan. Lola, Tobi y Zeta no enseñan: piden que se lo expliquen.
 - ✅ Cierre del oral: un insulto directo o dos trabas seguidas («no sé», pasar) cierran la mesa con una frase grabada del personaje. La primera traba da otra oportunidad.
 - ✅ Rúbrica de evaluación propia de cada personaje: tres criterios (`rubric`), y la IA marca cuáles cumple cada respuesta
+- ✅ Lenguaje fuerte (`strongLanguage`): la Dra. Vega insulta al estudiante en broma y seguido, con IA, en vivo y sin IA. Su tarjeta lo avisa. Nunca insulta por origen, género, orientación, religión, discapacidad o el cuerpo, y un insulto del estudiante igual cierra la mesa.
 
 ## 3. Entrada de voz (STT)
 
@@ -55,14 +57,17 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ Protección básica contra instrucciones dentro de los apuntes (prompt injection)
 - ✅ Respaldo sin IA: repreguntas por reglas simples
 - ✅ Proveedor de LLM **nube** (OpenAI, salida con esquema JSON) y **local** (Ollama, con `format` de esquema)
+- ✅ Proveedor de LLM **Claude**, con clave de Anthropic o de Amazon Bedrock (SDK oficial, salidas estructuradas con el esquema del turno)
 - ✅ **Explicación**: en Aprender, el personaje presenta un fragmento de los apuntes en tres a cinco frases. Sin IA, lee el fragmento con su introducción (`intro`).
 - ✅ **Comprobación**: pregunta sobre lo que acaba de explicar y corrige la respuesta antes del fragmento siguiente
 - ✅ Modos de sesión:
   - **Aprender**: explicación → pregunta → corrección → siguiente fragmento (dos fragmentos por personaje)
   - **Practicar**: preguntas y repreguntas con pistas a pedido y una devolución por respuesta
   - **Rendir**: simulación de examen sin ayudas, con la devolución y una nota orientativa al final
+  - **Concurso**: preguntas de cuatro opciones con un premio que llega a $1.000.000 y $25.000 asegurados. Comodines 50/50 y Qué dice la gente, **Me planto** con confirmación, teclas A a D y suspenso antes de revelar. La mesa se turna para conducir. Con IA (`/ai/quiz`), diez preguntas que arma quien conduce, con su personalidad, cada vez más difíciles y sin repetir; mientras pensás, ya pide la siguiente. Sin IA, salen de las líneas «Tema: definición» de los apuntes (hacen falta cuatro temas así). Al final, el premio, el repaso de cada pregunta y el progreso guardado.
 - ✅ Pistas a pedido en Aprender y Practicar: de la IA o, sin IA, con términos del fragmento que todavía no usaste
 - ✅ La voz en vivo sigue el modo elegido
+- ✅ En vivo, el micrófono se silencia 3 segundos cuando el profe empieza a hablar y la detección de turno espera a que termines la idea
 - ✅ Mientras leés una corrección, la mesa ya pide la pregunta siguiente
 - ⬜ Cantidad de turnos y flujo configurables (hoy está fijo en 2 por rival)
 
@@ -83,6 +88,7 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 ## 6. Evaluación y devolución
 
 - ✅ Revisión al final: explicación, pregunta, respuesta (y si usaste la pista), evaluación, extracto y fragmentos que consultó la mesa
+- ✅ Devolución final en un solo documento con scroll: resumen, temas, sugerencias y cada respuesta con su evaluación
 - ✅ Devolución por respuesta: un comentario del personaje o, sin IA, la comparación con los apuntes. En Rendir llega al final.
 - ✅ Transcripción de la charla en modo vivo
 - ✅ Veredicto por respuesta: correcta, incompleta o incorrecta, el concepto que faltó y los criterios de la rúbrica que cumple. Sin IA, por coincidencia con las palabras del fragmento, y lo aclara.
@@ -94,18 +100,22 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 
 ## 7. Configuración de modos
 
-Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto es `nube` (OpenAI); se cambia con `PROFILE` en `.env` y cada estudiante lo puede cambiar desde la interfaz.
+Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos. El perfil por defecto es `demo`; se cambia con `PROFILE` en `.env` y cada estudiante lo puede cambiar desde la interfaz.
 
 | Perfil | STT | LLM | TTS | RAG | Internet | Costo |
 |---|---|---|---|---|---|---|
-| `nube` (por defecto) | OpenAI | OpenAI | OpenAI TTS | Embeddings de OpenAI | Sí | De pago por uso |
+| `nube` | OpenAI | OpenAI | OpenAI TTS | Embeddings de OpenAI | Sí | De pago por uso |
 | `local` | faster-whisper | Ollama | Piper | Embeddings de Ollama | Solo para descargar modelos | Gratis (requiere buena CPU o GPU) |
 | `local-edge` | faster-whisper | Ollama | Edge TTS | Embeddings de Ollama | Sí (TTS) | Gratis |
-| `demo` | Navegador | Reglas | Navegador | Palabras clave | Según el navegador | Gratis |
+| `claude` | Navegador | Claude (Anthropic) | Navegador | Palabras clave | Sí | De pago por uso |
+| `bedrock` | Navegador | Claude en Amazon Bedrock | Navegador | Palabras clave | Sí | De pago por uso (AWS) |
+| `demo` (por defecto) | Navegador | Reglas | Navegador | Palabras clave | Según el navegador | Gratis |
 | `personalizado` | `STT_PROVIDER` | `LLM_PROVIDER` | `TTS_PROVIDER` | `RAG_PROVIDER` | Según la combinación | Según la combinación |
 | Voz en vivo | OpenAI Realtime (voz a voz) | — | — | — | Sí | El más caro |
 
 - ✅ Variables `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER`, `RAG_PROVIDER` y `PROFILE`, con aviso al arrancar si hay valores mal escritos
+- ✅ **⚙ Configuración** en la interfaz: modo de IA, perfil personalizado y claves de OpenAI, Anthropic y Amazon Bedrock. Se guardan en `.env` (`/config`) y se usan sin reiniciar; las claves nunca vuelven al navegador.
+- ⬜ Probar la clave al guardarla (hoy solo se valida el formato; un error aparece en el primer turno)
 - ✅ `/ai/status` informa qué proveedores están disponibles y, si falta algo, cómo activarlo
 - ✅ Interfaz para elegir el perfil y avisar qué datos salen de la computadora
 - 🟡 Modelo por proveedor: se elige en `.env` (`OPENAI_MODEL`, `OLLAMA_MODEL`, `OPENAI_EMBED_MODEL`, `OLLAMA_EMBED_MODEL`, `WHISPER_MODEL`, `PIPER_VOICE`…), todavía no desde la interfaz
@@ -136,7 +146,7 @@ Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos.
 ## 10. Calidad y despliegue
 
 - ✅ Tests de la API con Vitest (proveedores simulados, perfiles, modos, flujo de turnos y endpoints) y del servicio local con pytest (motores y embeddings simulados, LangChain real)
-- ✅ Recorridos en el navegador con Playwright (`npm run test:web`): corrección con la fuente, repaso, progreso, apuntes guardados, unidades, nota de Rendir, corte por silencio con un micrófono simulado, voz por partes, devolución leída y pregunta pedida de antemano
+- ✅ Recorridos en el navegador con Playwright (`npm run test:web`): corrección con la fuente, repaso, progreso, apuntes guardados, unidades, nota de Rendir, corte por silencio con un micrófono simulado, voz por partes, devolución leída, pregunta pedida de antemano y el concurso (comodines, teclado, plantarse, lo asegurado y preguntas con IA, con su respaldo sin IA)
 - 🟡 Linter y formateador: oxlint y Prettier en la API; falta Ruff en Python
 - ⬜ CI en GitHub Actions
 - ⬜ Probar de punta a punta con los motores reales (Whisper, Piper, Edge TTS, Ollama y OpenAI). Los tests usan motores simulados; el RAG se probó con LangChain contra un servidor compatible con OpenAI simulado.

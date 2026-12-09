@@ -15,6 +15,10 @@ import {
   PiperTtsProvider,
   WhisperSttProvider,
 } from './local.providers.js';
+import {
+  AnthropicLlmProvider,
+  BedrockLlmProvider,
+} from './claude.providers.js';
 import { OllamaLlmProvider } from './ollama-llm.provider.js';
 import { OpenAiClient } from './openai.client.js';
 import {
@@ -91,6 +95,8 @@ export class ProviderRegistry {
     whisperStt: WhisperSttProvider,
     openaiLlm: OpenAiLlmProvider,
     ollamaLlm: OllamaLlmProvider,
+    anthropicLlm: AnthropicLlmProvider,
+    bedrockLlm: BedrockLlmProvider,
     openaiTts: OpenAiTtsProvider,
     edgeTts: EdgeTtsProvider,
     piperTts: PiperTtsProvider,
@@ -98,7 +104,12 @@ export class ProviderRegistry {
     ollamaRag: OllamaRagProvider,
   ) {
     this.sttProviders = { openai: openaiStt, whisper: whisperStt };
-    this.llmProviders = { openai: openaiLlm, ollama: ollamaLlm };
+    this.llmProviders = {
+      openai: openaiLlm,
+      ollama: ollamaLlm,
+      anthropic: anthropicLlm,
+      bedrock: bedrockLlm,
+    };
     this.ttsProviders = { openai: openaiTts, edge: edgeTts, piper: piperTts };
     this.ragProviders = { openai: openaiRag, ollama: ollamaRag };
   }

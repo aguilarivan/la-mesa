@@ -13,7 +13,10 @@
 <header class="top">
   <a class="brand" href="./"><span class="seal" aria-hidden="true"><i></i><i></i><i></i></span><span>La Mesa<small>Simulador de examen oral</small></span></a>
   <div class="stages" aria-label="Etapas del examen"><span id="step-setup" class="current">Preparación</span><i></i><span id="step-exam">Examen</span><i></i><span id="step-results">Devolución</span></div>
-  <button id="sound" class="sound" type="button" aria-pressed="true">♪ <span>Voz activada</span></button>
+  <div class="top-actions">
+    <button id="sound" class="sound" type="button" aria-pressed="true">♪ <span>Voz activada</span></button>
+    <button id="settings" class="sound settings-button" type="button" data-open-settings aria-label="Configuración" title="Configuración: modo de IA y claves"><span aria-hidden="true">⚙</span></button>
+  </div>
 </header>
 <main>
   <div class="intro">
@@ -22,9 +25,9 @@
       <p id="intro">Subí el material que querés practicar o arrancá con el ejemplo.</p>
     </div>
     <ol id="setup-steps" class="setup-steps" aria-label="Pasos de preparación">
-      <li><button type="button" aria-current="step" data-go="material"><span>1</span> Apuntes</button></li>
-      <li><button type="button" data-go="rivals" disabled><span>2</span> Rivales</button></li>
-      <li><button type="button" data-go="venue" disabled><span>3</span> Escenario</button></li>
+      <li><button type="button" aria-current="step" data-go="material"><span>1</span> Apuntes<small></small></button></li>
+      <li><button type="button" data-go="rivals" disabled><span>2</span> Rivales<small></small></button></li>
+      <li><button type="button" data-go="venue" disabled><span>3</span> Modo y sala<small></small></button></li>
     </ol>
   </div>
   <div class="layout" id="layout" data-stage="setup" data-setup="material">
@@ -41,9 +44,10 @@
       <div class="verdict" id="verdict" hidden><h2 id="failure-title">Desaprobado</h2></div>
     </section>
     <section class="panel" id="setup">
-      <div class="material-title"><h2>Material de estudio</h2><button type="button" class="text-button" id="sample">Usar ejemplo</button></div>
+      <div class="material-title"><h2>Material de estudio</h2></div>
       <input type="file" id="file" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden>
-      <button type="button" class="upload" id="upload"><span class="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small>Arrastrá un PDF, TXT o Markdown · hasta 10 MB</small></span></button>
+      <button type="button" class="upload" id="upload"><span class="upload-icon" id="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small id="file-hint">Arrastrá un PDF, TXT o Markdown · hasta 10 MB</small></span></button>
+      <p class="sample-line" id="sample-line">¿No tenés apuntes a mano? <button type="button" class="secondary" id="sample">Usar ejemplo</button></p>
       <div class="material-meta"><label class="paste-label" for="material">O pegá el texto</label><span id="material-count" hidden></span></div>
       <textarea id="material" placeholder="Pegá acá tus apuntes…" rows="2" maxlength="200000"></textarea>
       <p class="status" id="setup-status" role="status"></p>
@@ -59,24 +63,23 @@
       <div class="roster-detail">
         <span id="rival-profile-art" class="profile-art" hidden aria-hidden="true"></span>
         <div><strong id="rival-name">Personalidad</strong>
-        <p id="rival-detail">Tocá un retrato para ver cómo pregunta y sumarlo a la mesa.</p></div>
+        <p id="rival-detail">Tocá un retrato para sumarlo a la mesa. Acá vas a ver cómo pregunta. Los que dicen «Enseña» te explican antes de preguntar en el modo Aprender.</p></div>
         <button id="voice-preview" class="secondary" type="button" hidden>Escuchar voz</button>
       </div>
       <div class="wizard-nav">
         <button id="back-material" class="secondary" type="button">Volver</button>
-        <span id="selection-count" role="status">0 de 3</span>
-        <button id="to-venue" class="primary" type="button" disabled>Elegir escenario</button>
+        <span id="selection-count" role="status">Elegí al menos 1 rival</span>
+        <button id="to-venue" class="primary" type="button" disabled>Elegir modo y sala</button>
       </div>
     </section>
-    <section class="panel venue-panel" id="venue-panel" hidden aria-label="Selección de escenario">
-      <div id="venues" class="venues" aria-label="Escenarios disponibles"></div>
-      <p id="venue-detail" class="venue-detail"></p>
+    <section class="panel venue-panel" id="venue-panel" hidden aria-label="Modo y sala">
       <fieldset class="modes">
         <legend>Modo</legend>
         <div class="mode-options">
           <label><input type="radio" name="mode" value="aprender">Aprender</label>
           <label><input type="radio" name="mode" value="practicar" checked>Practicar</label>
           <label><input type="radio" name="mode" value="rendir">Rendir</label>
+          <label><input type="radio" name="mode" value="concurso">Concurso</label>
         </div>
         <p id="mode-detail" class="mode-detail"></p>
       </fieldset>
@@ -85,14 +88,22 @@
         <select id="focus"><option value="">Todo el material</option></select>
       </div>
       <p class="voice-note past" id="past" hidden></p>
-      <p class="status" id="venue-status" role="status"></p>
-      <div class="launch-buttons">
-        <button type="button" id="start-live" class="primary">Voz en vivo</button>
-        <button type="button" id="start" class="secondary">Practicar por texto</button>
+      <div class="venue-field">
+        <span class="field-label" id="venues-label">Sala</span>
+        <div id="venues" class="venues" role="group" aria-labelledby="venues-label"></div>
+        <p id="venue-detail" class="venue-detail"></p>
       </div>
-      <div class="wizard-nav venue-utility">
-        <button id="back-rivals" class="text-button" type="button">Volver</button>
-        <button id="text-settings" class="text-button" type="button">Configurar voz e IA por texto</button>
+      <p class="voice-note" id="live-availability"></p>
+      <p class="status" id="venue-status" role="status"></p>
+      <div class="launch-nav">
+        <div class="launch-buttons">
+          <button type="button" id="start-live" class="primary">Voz en vivo</button>
+          <button type="button" id="start" class="secondary">Practicar por texto</button>
+        </div>
+        <div class="wizard-nav venue-utility">
+          <button id="back-rivals" class="text-button" type="button">Volver</button>
+          <button id="text-settings" class="text-button" type="button">Configurar voz e IA por texto</button>
+        </div>
       </div>
     </section>
     <section class="panel demo-panel" id="demo" hidden aria-label="Demostración del oral">
@@ -126,6 +137,23 @@
       <div class="actions" id="answer-actions"><button id="mic" class="secondary" type="button" aria-pressed="false" title="El navegador puede enviar el audio a su proveedor de dictado.">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
       <div class="actions" id="feedback-actions" hidden><button id="next" class="primary" type="button">Seguir</button></div>
       <audio id="voice-audio" hidden></audio>
+    </section>
+    <section class="panel quiz" id="quiz" hidden aria-label="Concurso">
+      <div class="material-title"><p class="eyebrow" id="quiz-host"></p><button class="text-button" id="quiz-stop" type="button" hidden>Me planto</button></div>
+      <ol id="quiz-ladder" class="quiz-ladder" aria-label="Escalera de premios"></ol>
+      <p class="quiz-prize"><span>Por <strong id="quiz-amount"></strong></span><span id="quiz-safe"></span></p>
+      <p id="quiz-line" class="reaction"></p>
+      <h2 id="quiz-question"></h2>
+      <p id="quiz-quote" class="quiz-quote" hidden></p>
+      <div id="quiz-options" class="quiz-options" role="group" aria-label="Opciones"></div>
+      <details id="quiz-source" class="source" hidden><summary>Según tus apuntes</summary><p id="quiz-source-text"></p></details>
+      <div class="quiz-lifelines">
+        <button id="quiz-fifty" class="secondary" type="button" title="Saca dos opciones incorrectas. Una vez por concurso.">50/50</button>
+        <button id="quiz-people" class="secondary" type="button" title="Muestra qué votaría la gente. Una vez por concurso.">Qué dice la gente</button>
+        <button class="text-button" id="quiz-repeat" type="button">♪ Escuchar de nuevo</button>
+      </div>
+      <p class="status" id="quiz-status" role="status"></p>
+      <div class="actions" id="quiz-after" hidden><button id="quiz-next" class="primary" type="button">Siguiente pregunta</button></div>
     </section>
     <section class="panel live" id="live" hidden>
       <div class="material-title"><p class="eyebrow">VOZ EN VIVO</p><button id="end-live" type="button" class="text-button">Terminar</button></div>
@@ -175,15 +203,10 @@
       <h2 id="result-title">Terminaste el oral</h2>
       <p class="grade" id="result-grade" hidden></p>
       <p class="muted" id="result-summary"></p>
-      <div id="review"></div>
+      <div id="review" class="review" tabindex="0" aria-label="Devolución completa"></div>
       <section id="live-review" class="live-review" aria-label="Transcripción del oral" tabindex="0" hidden>
         <ol id="live-review-lines"></ol>
       </section>
-      <div id="review-nav" class="review-nav" hidden>
-        <button id="review-prev" class="secondary" type="button">Anterior</button>
-        <span id="review-count" aria-live="polite"></span>
-        <button id="review-next" class="secondary" type="button">Siguiente</button>
-      </div>
       <div class="result-actions">
         <button type="button" class="secondary" id="save-transcript" hidden>Descargar transcripción</button>
         <button type="button" class="secondary" id="review-weak" hidden>Repasar lo que me costó</button>
@@ -196,21 +219,24 @@
 <dialog id="material-dialog" aria-labelledby="material-dialog-title">
   <h2 id="material-dialog-title">Privacidad y datos guardados</h2>
   <p class="voice-note">La Mesa guarda tus apuntes en este navegador cuando preparás una mesa. En voz en vivo, el proveedor recibe el material seleccionado y el audio después de iniciar la llamada.</p>
-      <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
-      <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
+  <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
+  <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
   <p class="status" id="material-dialog-status" role="status"></p>
   <form method="dialog"><button class="primary">Listo</button></form>
 </dialog>
 <dialog id="text-settings-dialog" aria-labelledby="text-settings-title">
   <h2 id="text-settings-title">Voz e IA por texto</h2>
-      <div class="engine">
-        <label for="profile">Voz e IA</label>
-        <select id="profile"><option value="demo">Demo sin IA</option></select>
-        <p id="profile-detail" class="profile-detail"></p>
-        <p id="profile-privacy" class="voice-note"></p>
-        <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
-      </div>
-      <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+  <div class="engine">
+    <label for="profile">Voz e IA</label>
+    <select id="profile"><option value="demo">Demo sin IA</option></select>
+    <p id="profile-detail" class="profile-detail"></p>
+    <p id="profile-privacy" class="voice-note"></p>
+    <label id="cloud-index-option" hidden><input type="checkbox" id="allow-cloud-index" autocomplete="off"> Enviar todos mis apuntes a <span id="cloud-index-destination">OpenAI</span> para mejorar la búsqueda</label>
+  </div>
+  <div class="engine-links">
+    <button class="text-button" type="button" data-open-settings>⚙ Configurar modo y claves</button>
+    <button id="voice-help" class="text-button" type="button">Cómo activar cada perfil</button>
+  </div>
   <form method="dialog"><button class="primary">Listo</button></form>
 </dialog>
 <dialog id="live-dialog" aria-labelledby="live-dialog-title">
@@ -224,6 +250,7 @@
     <p id="gemini-key-note" class="voice-note">La Mesa la usa hasta que cierres el servidor local.</p>
     <button id="connect-gemini" type="submit" class="primary">Conectar Gemini</button>
   </form>
+  <p id="live-settings-link" class="voice-note" hidden>También podés <button type="button" class="text-button" data-open-settings>cargar una clave de OpenAI</button> para usar OpenAI Realtime.</p>
   <div class="engine" id="live-options" hidden>
     <label for="live-provider">Proveedor de la llamada</label>
     <select id="live-provider"></select>
@@ -242,10 +269,67 @@
     <li><strong>Demo sin IA</strong>: funciona siempre, con el dictado y la voz del navegador.</li>
     <li><strong>Local</strong>: ejecutá <code>npm run ai:instalar</code> y <code>npm run ai:voz</code>, y reiniciá con <code>npm start</code>, que inicia también el servicio local. Para las preguntas, instalá <a href="https://ollama.com" target="_blank" rel="noopener noreferrer">Ollama</a> y ejecutá <code>ollama pull gemma3:4b</code>. Para buscar en tus apuntes, también <code>ollama pull bge-m3</code>.</li>
     <li><strong>Local + Edge</strong>: como Local, pero habla con Edge TTS, que necesita internet.</li>
-    <li><strong>Nube (OpenAI)</strong>: creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a> y ejecutá <code>npm run configurar-voz</code>. También habilita la voz en vivo. Para buscar en tus apuntes con embeddings, instalá además el servicio local con <code>npm run ai:instalar</code> y reiniciá con <code>npm start</code>.</li>
+    <li><strong>Nube (OpenAI)</strong>: creá una clave en <a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">OpenAI Platform</a> y cargala en <strong>⚙ Configuración</strong> (o ejecutá <code>npm run configurar-voz</code>). También habilita la voz en vivo. Para buscar en tus apuntes con embeddings, instalá además el servicio local con <code>npm run ai:instalar</code> y reiniciá con <code>npm start</code>.</li>
+    <li><strong>Nube (Claude)</strong>: creá una clave en la <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Claude Console</a> y cargala en <strong>⚙ Configuración</strong>. Claude pregunta y evalúa; escuchan y hablan el dictado y la voz del navegador. No tiene voz en vivo.</li>
+    <li><strong>Amazon Bedrock (Claude)</strong>: generá una clave de la API de Bedrock en la consola de AWS y cargala en <strong>⚙ Configuración</strong>, con la región. Funciona como Nube (Claude), dentro de tu cuenta de AWS.</li>
   </ul>
-  <p>Después recargá La Mesa. Lo que falte en un perfil lo resuelve el navegador. Sin la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave.</p>
+  <p>Lo que guardás en Configuración queda en el archivo <code>.env</code> y se usa enseguida, sin reiniciar. Lo que falte en un perfil lo resuelve el navegador. Sin la búsqueda, la mesa elige los fragmentos de tus apuntes por palabras clave.</p>
   <form method="dialog"><button class="primary">Listo</button></form>
+</dialog>
+<dialog id="settings-dialog" aria-labelledby="settings-title">
+  <form id="settings-form" novalidate>
+    <header class="settings-head">
+      <h2 id="settings-title">Configuración</h2>
+      <button id="settings-close" class="settings-close" type="button" aria-label="Cerrar">×</button>
+    </header>
+    <ol id="settings-steps" class="settings-steps" aria-label="Pasos de la configuración">
+      <li><button type="button" data-step="0"><span>1</span> Modo</button></li>
+      <li><button type="button" data-step="1"><span>2</span> Conexión</button></li>
+      <li><button type="button" data-step="2"><span>3</span> Revisar</button></li>
+    </ol>
+    <div class="settings-body">
+      <section class="settings-step" data-step="0" aria-labelledby="step-mode-title">
+        <h3 id="step-mode-title" class="settings-lead" tabindex="-1">¿Quién arma las preguntas y te evalúa?</h3>
+        <div id="settings-modes" class="settings-modes"></div>
+      </section>
+      <section class="settings-step" data-step="1" aria-labelledby="step-connection-title" hidden>
+        <h3 id="step-connection-title" class="settings-lead" tabindex="-1">Conexión</h3>
+        <p id="connection-intro" class="settings-intro"></p>
+        <div id="settings-custom" class="settings-custom" hidden></div>
+        <ul id="local-needs" class="local-needs" hidden></ul>
+        <div class="key-field" id="field-openai" hidden>
+          <label for="key-openai">Clave de OpenAI <span id="state-openai" class="key-state"></span></label>
+          <div class="key-row"><input id="key-openai" type="password" autocomplete="off" spellcheck="false"><button id="forget-openai" class="text-button" type="button">Borrar</button></div>
+          <small><a href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Crear una clave en OpenAI Platform</a></small>
+        </div>
+        <div class="key-field" id="field-anthropic" hidden>
+          <label for="key-anthropic">Clave de Anthropic <span id="state-anthropic" class="key-state"></span></label>
+          <div class="key-row"><input id="key-anthropic" type="password" autocomplete="off" spellcheck="false"><button id="forget-anthropic" class="text-button" type="button">Borrar</button></div>
+          <small><a href="https://platform.claude.com/settings/keys" target="_blank" rel="noopener noreferrer">Crear una clave en la Claude Console</a></small>
+        </div>
+        <div class="key-field" id="field-bedrock" hidden>
+          <label for="key-bedrock">Clave de Amazon Bedrock <span id="state-bedrock" class="key-state"></span></label>
+          <div class="key-row"><input id="key-bedrock" type="password" autocomplete="off" spellcheck="false"><button id="forget-bedrock" class="text-button" type="button">Borrar</button></div>
+          <label for="bedrock-region" class="region-label">Región de AWS</label>
+          <input id="bedrock-region" type="text" autocomplete="off" spellcheck="false" placeholder="us-east-1">
+          <small><a href="https://docs.aws.amazon.com/bedrock/latest/userguide/api-keys.html" target="_blank" rel="noopener noreferrer">Cómo generar una clave de la API de Bedrock</a></small>
+        </div>
+        <p id="keys-note" class="settings-note" hidden>Las claves se guardan en el archivo <code>.env</code> de La Mesa, en esta computadora, y no se vuelven a mostrar. El uso de estas APIs puede generar cargos en tu cuenta.</p>
+        <button id="show-all-keys" class="text-button" type="button">Administrar todas las claves</button>
+      </section>
+      <section class="settings-step" data-step="2" aria-labelledby="step-review-title" hidden>
+        <h3 id="step-review-title" class="settings-lead" tabindex="-1">Así va a funcionar la mesa</h3>
+        <dl id="settings-summary" class="settings-summary"></dl>
+        <ul id="settings-facts" class="settings-facts"></ul>
+        <p class="settings-note settings-maintenance">La búsqueda guarda índices de tus apuntes en el servicio local. <button type="button" class="text-button" id="settings-clear-index">Borrar todos los índices locales</button></p>
+      </section>
+    </div>
+    <p id="settings-status" class="status" role="status"></p>
+    <div class="settings-nav">
+      <button id="settings-back" class="secondary" type="button">Cancelar</button>
+      <button id="settings-next" class="primary" type="submit">Siguiente</button>
+    </div>
+  </form>
 </dialog>
 </body>
 </html>

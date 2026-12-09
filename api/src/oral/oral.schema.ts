@@ -72,3 +72,23 @@ export const summarySchema = z.object({
 });
 
 export type SummaryInput = z.infer<typeof summarySchema>;
+
+/**
+ * Una pregunta del concurso: cuatro opciones sobre un fragmento de los apuntes.
+ * level va de 1 a 10 y previous trae las preguntas ya hechas, para no repetirlas.
+ */
+export const quizSchema = z.object({
+  profile: profileField,
+  character: characterField,
+  level: z.number().int().min(1).max(10),
+  topic: clipped(160).default(''),
+  passage: nonBlank(1500),
+  notes: nonBlank(14_000),
+  previous: z
+    .array(lenient(450))
+    .max(20)
+    .default([])
+    .transform((items) => items.slice(-10)),
+});
+
+export type QuizInput = z.infer<typeof quizSchema>;

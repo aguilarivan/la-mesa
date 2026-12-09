@@ -5,6 +5,10 @@ import {
   PiperTtsProvider,
   WhisperSttProvider,
 } from './local.providers.js';
+import {
+  AnthropicLlmProvider,
+  BedrockLlmProvider,
+} from './claude.providers.js';
 import { OllamaLlmProvider } from './ollama-llm.provider.js';
 import { OllamaModels } from './ollama.models.js';
 import { OpenAiClient } from './openai.client.js';
@@ -27,6 +31,8 @@ import { StatusController } from './status.controller.js';
     OpenAiTtsProvider,
     OllamaModels,
     OllamaLlmProvider,
+    AnthropicLlmProvider,
+    BedrockLlmProvider,
     WhisperSttProvider,
     EdgeTtsProvider,
     PiperTtsProvider,
