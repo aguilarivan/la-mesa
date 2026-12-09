@@ -33,7 +33,7 @@ En cada turno, el personaje dice en voz alta su explicación, su reacción a tu 
 | Practicar | Pregunta y repregunta sobre lo que dijiste | Pista a pedido | Una observación y un veredicto en cada respuesta |
 | Rendir | Pregunta y repregunta sin ayudar | Ninguna | Al final, con una nota orientativa del 1 al 10 |
 
-Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo. Quien preside la mesa lee ese comentario en voz alta. La devolución se lee de corrido: primero el resumen y después cada respuesta con su evaluación y la cita de los apuntes.
+Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Ahí también está su forma de hablar (`speech`): cómo habla, sus muletillas, lo que nunca diría y frases de muestra. Con IA, el modelo y la voz en vivo imitan ese tono; sin IA, las repreguntas abren con una de sus muletillas. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo. Quien preside la mesa lee ese comentario en voz alta. La devolución se lee de corrido: primero el resumen y después cada respuesta con su evaluación y la cita de los apuntes.
 
 La nota de Rendir promedia los veredictos: correcta vale 1, incompleta ½, e incorrecta o sin respuesta 0. Es una referencia, no una calificación. La voz en vivo también sigue el modo elegido.
 
@@ -139,7 +139,7 @@ navegador ──► API en NestJS (127.0.0.1:4173) ──┬──► OpenAI, Cl
                                                     Whisper, Piper, Edge TTS y RAG con LangChain
 ```
 
-- `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje: cómo pregunta, enseña y evalúa, y su voz para cada proveedor.
+- `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje: cómo pregunta, enseña, evalúa y habla, y su voz para cada proveedor.
 - `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live`, `/pdf` y `/config`.
 - `ai-service/`: un servicio en Python con FastAPI para Whisper (faster-whisper), Piper, Edge TTS y la búsqueda en los apuntes con LangChain.
 - `scripts/`: el arranque de `npm start`, los comandos `npm run ai…` y el asistente de la clave.

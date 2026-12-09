@@ -653,6 +653,13 @@ describe('POST /ai/live', () => {
       eagerness: 'low',
     });
     expect(session.instructions).toContain('Sos Lola');
+    expect(session.instructions).toContain(
+      'Tu forma de hablar: Curiosa y espontánea',
+    );
+    expect(session.instructions).toContain('Pará, pará.');
+    expect(session.instructions).toContain(
+      'Imitá el tono sin repetir esas frases',
+    );
     expect(session.instructions).toContain('Modo practicar');
   });
 

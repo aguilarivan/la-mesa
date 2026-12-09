@@ -84,6 +84,14 @@ describe('OralService.turn', () => {
     expect(payload().character).toMatch(
       /^Tobi \(¿Pero por qué\?\)\. Tiene nueve años/,
     );
+    // La forma de hablar del personaje llega al modelo, con la regla para usarla.
+    expect(request().system).toContain('speech dice cómo habla el personaje');
+    expect(payload().speech).toMatchObject({
+      manner: expect.stringContaining('nueve años'),
+      fillers: expect.arrayContaining(['Pero esperá.']),
+      avoid: expect.arrayContaining(['palabras difíciles']),
+    });
+    expect(payload().speech).toHaveProperty('examples.0');
     expect(payload()).toMatchObject({
       mode: 'practicar',
       phase: 'repregunta',

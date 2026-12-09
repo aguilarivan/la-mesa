@@ -15,6 +15,7 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ **Ver demo**: escena guionada sobre el ciclo del agua, con voces grabadas, pausa y avance manual
 - ✅ **Escuchar voz**: muestra grabada de cada personaje al elegir rivales
 - ✅ Elegir de 1 a 3 rivales entre 9 personajes
+- ✅ Forma de hablar propia de cada personaje (manera, muletillas, lo que evita y frases de muestra), con IA, en vivo y sin IA
 - ✅ Elegir uno de 6 escenarios (UTN, Harvard, Colegio Arcano, Estación orbital, Aula submarina, Bodegón)
 - ✅ Vista previa de la mesa 3D (Three.js) con los personajes elegidos
 - ✅ Elegir el perfil de voz e IA, con el detalle de cada pieza y los datos que salen de la computadora

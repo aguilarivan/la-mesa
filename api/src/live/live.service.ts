@@ -36,6 +36,16 @@ export function modeInstructions(character: Character, mode: Mode): string[] {
       ];
 }
 
+/** Cómo habla el personaje, para que la llamada suene a él y no a un asistente genérico. */
+export function speechInstructions({ speech }: Character): string[] {
+  return [
+    `Tu forma de hablar: ${speech.manner}`,
+    `Muletillas que usás a veces, como mucho una por intervención: ${speech.fillers.join(' / ')}`,
+    ...(speech.avoid.length ? [`Nunca: ${speech.avoid.join('; ')}.`] : []),
+    `Así suena tu tono: ${speech.examples.map((line) => `«${line}»`).join(' ')} Imitá el tono sin repetir esas frases.`,
+  ];
+}
+
 /**
  * Voz en vivo con OpenAI Realtime por WebRTC. La API solo negocia la
  * conexión: después el audio va directo del navegador a OpenAI.
@@ -67,6 +77,7 @@ export class LiveService {
       instructions: [
         `Sos ${character.name}, un personaje de un simulador de examen oral. Tu estilo: ${character.description}`,
         `${style} Hablá en español rioplatense con voseo natural.`,
+        ...speechInstructions(character),
         ...modeInstructions(character, mode),
         'Intercambiá varias veces si hay algo que aclarar. Usá los apuntes como fuente de los conceptos y podés inventar un caso sencillo. Si los apuntes no alcanzan, decilo y cambiá de tema.',
         'Si el estudiante dice que no sabe, reformulá una vez y sugerí que empiece por un ejemplo simple. No cierres ni apruebes o desapruebes el examen: la app anuncia el resultado.',

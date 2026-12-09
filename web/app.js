@@ -1093,7 +1093,8 @@ function localFollowUp(item,value,matches) {
   const excerpt = parts.slice(0,18).join(' ').replace(/[.!?]+$/,'');
   const missing = item.source.keys.find(word=>!matches.includes(word));
   const lead = 'Dijiste «'+excerpt+(parts.length>18 ? '…»' : '»')+'. ';
-  return lead + item.ch.followUp(topic,termFor(item.source,missing));
+  const filler = item.ch.filler();
+  return (filler ? filler+' ' : '') + lead + item.ch.followUp(topic,termFor(item.source,missing));
 }
 // Sin IA: cuántas de las primeras palabras clave del fragmento usó la respuesta.
 function localEvaluation(item,matches) {
