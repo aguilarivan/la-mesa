@@ -8,6 +8,8 @@ export const characterSchema = z.object({
   description: z.string(),
   /** Si enseña antes de preguntar. Los demás te piden que les expliques. */
   teaches: z.boolean(),
+  /** Si insulta al estudiante en broma, como parte del personaje. La tarjeta lo avisa. */
+  strongLanguage: z.boolean().optional(),
   /** Pregunta de apertura sin IA. {tema} se reemplaza por el tema. */
   ask: z.string(),
   /** Cómo presenta un fragmento de los apuntes en el modo Aprender. */

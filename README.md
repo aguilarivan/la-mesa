@@ -2,7 +2,7 @@
 
 La Mesa es un simulador de examen oral para estudiantes. Elegís hasta tres rivales de un plantel de nueve, cargás tus apuntes y estudiás frente a una mesa 3D. Cada personaje tiene su voz y su forma de enseñar, preguntar y evaluar, desde exigirte una definición precisa hasta pedirte que lo expliques con un ejemplo del recreo.
 
-Podés aprender, practicar o rendir: ver [Modos](#modos). Respondés escribiendo o por micrófono. Tu voz se transcribe al español, un modelo de lenguaje responde como el personaje, apoyado en los fragmentos de tus apuntes que mejor se relacionan con la pregunta, y su respuesta se escucha con su voz. Todo puede correr en tu computadora o con la API de OpenAI: ver [Perfiles de voz e IA](#perfiles-de-voz-e-ia).
+Podés aprender, practicar, rendir o jugar un concurso: ver [Modos](#modos). Respondés escribiendo o por micrófono. Tu voz se transcribe al español, un modelo de lenguaje responde como el personaje, apoyado en los fragmentos de tus apuntes que mejor se relacionan con la pregunta, y su respuesta se escucha con su voz. Todo puede correr en tu computadora o con la API de OpenAI: ver [Perfiles de voz e IA](#perfiles-de-voz-e-ia).
 
 ## Probalo en tu computadora
 
@@ -32,14 +32,17 @@ En cada turno, el personaje dice en voz alta su explicación, su reacción a tu 
 | Aprender | Explica un fragmento de tus apuntes y pregunta sobre él. Lola, Tobi y Zeta no enseñan: te piden que se lo expliques | Pista a pedido | Corrige cada respuesta con la idea correcta |
 | Practicar | Pregunta y repregunta sobre lo que dijiste | Pista a pedido | Una observación y un veredicto en cada respuesta |
 | Rendir | Pregunta y repregunta sin ayudar | Ninguna | Al final, con una nota orientativa del 1 al 10 |
+| Concurso | Conduce un juego de preguntas de cuatro opciones. Si hay varios rivales, se turnan | 50/50 y Qué dice la gente, una vez cada uno | El premio y el repaso de cada pregunta |
 
-Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Ahí también está su forma de hablar (`speech`): cómo habla, sus muletillas, lo que nunca diría y frases de muestra. Con IA, el modelo y la voz en vivo imitan ese tono; sin IA, las repreguntas abren con una de sus muletillas. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo. Quien preside la mesa lee ese comentario en voz alta. La devolución se lee de corrido: primero el resumen y después cada respuesta con su evaluación y la cita de los apuntes.
+Cada personaje evalúa con su propia rúbrica de tres criterios, que está en `web/characters.json`. Ahí también está su forma de hablar (`speech`): cómo habla, sus muletillas, lo que nunca diría y frases de muestra. Con IA, el modelo y la voz en vivo imitan ese tono; sin IA, las repreguntas abren con una de sus muletillas. La Dra. Vega insulta en broma todo el tiempo (`strongLanguage`), y su tarjeta lo avisa con **Lenguaje fuerte**. Nunca insulta por origen, género, orientación, religión, discapacidad o el cuerpo. Con IA, cada respuesta recibe un veredicto (correcta, incompleta o incorrecta), el concepto que faltó y los criterios que cumple. Sin IA, La Mesa compara tus palabras con las del fragmento y lo aclara en la devolución. Al terminar, la mesa comenta tu desempeño, resume qué dominaste y qué conviene repasar, y sugiere cómo estudiarlo. Quien preside la mesa lee ese comentario en voz alta. La devolución se lee de corrido: primero el resumen y después cada respuesta con su evaluación y la cita de los apuntes.
 
 La nota de Rendir promedia los veredictos: correcta vale 1, incompleta ½, e incorrecta o sin respuesta 0. Es una referencia, no una calificación. La voz en vivo también sigue el modo elegido.
 
+En el Concurso, cada acierto sube el premio por una escalera que termina en $1.000.000. Acertar la pregunta de $25.000 asegura ese premio: si después te equivocás, te lo llevás igual; si te equivocás antes, te vas sin nada. **Me planto** te retira con lo ganado y pide un segundo toque para confirmar. Elegís tocando una opción o con las teclas A, B, C y D, y antes de revelar hay un momento de suspenso. Con IA, son diez preguntas: quien conduce arma cada una con su personalidad, a partir de un fragmento de tus apuntes, y la dificultad sube con el premio. Sin IA, las preguntas salen de las líneas «Tema: definición» de tus apuntes, que necesitan al menos cuatro temas escritos así. Con cuatro temas son ocho preguntas, y la escalera arranca más arriba. El concurso se juega por texto: no usa la voz en vivo.
+
 ## Tu progreso
 
-La Mesa recuerda en este navegador tus apuntes y cómo te fue en cada tema, sin cuentas ni registro. La próxima mesa empieza por lo que te costó y te avisa, por ejemplo, «La última vez «Condensación» te salió incompleta». Después pasa por los temas que todavía no te preguntaron y deja para el final los que ya sabías. Al terminar, **Repasar lo que me costó** arma una mesa nueva solo con los temas incompletos o incorrectos.
+La Mesa recuerda en este navegador tus apuntes y cómo te fue en cada tema, sin cuentas ni registro. La próxima mesa empieza por lo que te costó y te avisa, por ejemplo, «La última vez «Condensación» te salió incompleta». Después pasa por los temas que todavía no te preguntaron y deja para el final los que ya sabías. Al terminar, **Repasar lo que me costó** arma una mesa nueva solo con los temas incompletos o incorrectos. En el Concurso, arma otro concurso que empieza por los temas que erraste.
 
 Para practicar una parte, elegila en **Temas**, junto al modo. Si tus apuntes tienen títulos como `# La memoria`, `Unidad 2: La memoria` o `Tema 3`, aparecen las unidades. Si no, aparece cada tema. Por defecto entra todo el material. **Borrar del navegador**, en el paso de los apuntes, elimina los apuntes y el progreso guardados en ese navegador.
 
@@ -140,7 +143,7 @@ navegador ──► API en NestJS (127.0.0.1:4173) ──┬──► OpenAI, Cl
 ```
 
 - `web/`: la interfaz, en HTML y JavaScript sin compilar, con la mesa 3D en Three.js. `web/characters.json` tiene la ficha de cada personaje: cómo pregunta, enseña, evalúa y habla, y su voz para cada proveedor.
-- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/rag/index`, `/stt`, `/tts`, `/ai/live`, `/pdf` y `/config`.
+- `api/`: la API en NestJS y TypeScript. Sirve la interfaz, elige los proveedores según el perfil y atiende `/ai/status`, `/ai/turn`, `/ai/summary`, `/ai/quiz`, `/rag/index`, `/stt`, `/tts`, `/ai/live`, `/pdf` y `/config`.
 - `ai-service/`: un servicio en Python con FastAPI para Whisper (faster-whisper), Piper, Edge TTS y la búsqueda en los apuntes con LangChain.
 - `scripts/`: el arranque de `npm start`, los comandos `npm run ai…` y el asistente de la clave.
 - `e2e/`: los recorridos en el navegador, con Playwright.

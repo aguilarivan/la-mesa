@@ -7,7 +7,7 @@ import type {
   RagMatch,
   RagProvider,
 } from '../providers/provider.types.js';
-import { summarySchema, turnSchema } from './oral.schema.js';
+import { quizSchema, summarySchema, turnSchema } from './oral.schema.js';
 import { OralService, turnOutput } from './oral.service.js';
 
 function serviceAnswering(
@@ -104,6 +104,23 @@ describe('OralService.turn', () => {
       answer: 'Para hacer cuentas.',
     });
     expect(payload()).not.toHaveProperty('teachingStyle');
+    expect(payload()).not.toHaveProperty('strongLanguage');
+  });
+
+  it('la Dra. Vega insulta: su ficha lo pide y el modelo recibe la excepción', async () => {
+    const { service, request, payload } = serviceAnswering(async () => ({
+      question: 'A ver, hijo de puta: ¿qué es la memoria de trabajo?',
+      hint: '',
+    }));
+
+    await service.turn(input({ phase: 'apertura', character: 0 }));
+    expect(payload().strongLanguage).toBe(true);
+    expect(payload().speech).toMatchObject({
+      fillers: expect.arrayContaining(['A ver, hijo de puta.']),
+    });
+    expect(request().system).toContain('Si strongLanguage es true');
+    // La excepción tiene límite: nada de insultos por quién sos.
+    expect(request().system).toContain('nunca insultes por origen');
   });
 
   it('en aprender, la apertura presenta el fragmento con el estilo del personaje', async () => {
@@ -364,5 +381,84 @@ describe('OralService.summary', () => {
       },
     ];
     expect((await failure(service.summary(summary(items)))).status).toBe(502);
+  });
+
+  describe('concurso', () => {
+    const quiz = (changes: Record<string, unknown> = {}) =>
+      quizSchema.parse({
+        profile: 'nube',
+        character: 6,
+        level: 3,
+        topic: 'Evaporación',
+        passage: 'Evaporación: el agua líquida pasa a vapor con el calor.',
+        notes: 'Evaporación: el agua líquida pasa a vapor con el calor.',
+        previous: ['¿Qué es la condensación?'],
+        ...changes,
+      });
+    const question = {
+      intro: 'Che, esta es fácil.',
+      question: '¿Qué pasa en la evaporación?',
+      answer: 'A) El agua líquida pasa a vapor',
+      wrong1: 'El vapor pasa a líquido',
+      wrong2: 'El hielo pasa a líquido',
+      wrong3: 'El agua se filtra en el suelo',
+      reactionRight: '¡Re bien!',
+      reactionWrong: 'Uh, no.',
+      explanation: 'Con el calor, el agua líquida pasa a vapor.',
+    };
+
+    it('arma la pregunta con la voz del conductor y sin letras en las opciones', async () => {
+      const { service, request, payload } = serviceAnswering(
+        async () => question,
+      );
+      await expect(service.quiz(quiz())).resolves.toEqual({
+        intro: 'Che, esta es fácil.',
+        question: '¿Qué pasa en la evaporación?',
+        answer: 'El agua líquida pasa a vapor',
+        wrong: [
+          'El vapor pasa a líquido',
+          'El hielo pasa a líquido',
+          'El agua se filtra en el suelo',
+        ],
+        reactionRight: '¡Re bien!',
+        reactionWrong: 'Uh, no.',
+        explanation: 'Con el calor, el agua líquida pasa a vapor.',
+      });
+      expect(request().schemaName).toBe('quiz_question');
+      expect(request().system).toContain('opción múltiple');
+      expect(payload()).toMatchObject({
+        level: 3,
+        previous: ['¿Qué es la condensación?'],
+        speech: { fillers: expect.arrayContaining(['Pero esperá.']) },
+      });
+      expect(payload()).not.toHaveProperty('strongLanguage');
+    });
+
+    it('la Dra. Vega conduce insultando', async () => {
+      const { service, payload } = serviceAnswering(async () => question);
+      await service.quiz(quiz({ character: 0 }));
+      expect(payload().strongLanguage).toBe(true);
+    });
+
+    it('rechaza una pregunta sin cuatro opciones distintas', async () => {
+      const repeated = serviceAnswering(async () => ({
+        ...question,
+        wrong3: 'el vapor pasa a líquido',
+      }));
+      expect((await failure(repeated.service.quiz(quiz()))).status).toBe(502);
+      const missing = serviceAnswering(async () => ({
+        ...question,
+        wrong2: '',
+      }));
+      expect((await failure(missing.service.quiz(quiz()))).status).toBe(502);
+    });
+
+    it('valida el nivel y el personaje', async () => {
+      expect(() => quiz({ level: 11 })).toThrow();
+      const { service } = serviceAnswering(async () => question);
+      expect(
+        (await failure(service.quiz(quiz({ character: 99 })))).status,
+      ).toBe(400);
+    });
   });
 });

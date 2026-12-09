@@ -16,6 +16,7 @@ export const roster = cards.map(card=>({
   type:card.type,
   description:card.description,
   teaches:card.teaches,
+  strongLanguage:Boolean(card.strongLanguage),
   teach:card.teach,
   intro:card.intro,
   rubric:card.rubric,

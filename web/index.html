@@ -73,6 +73,7 @@
           <label><input type="radio" name="mode" value="aprender">Aprender</label>
           <label><input type="radio" name="mode" value="practicar" checked>Practicar</label>
           <label><input type="radio" name="mode" value="rendir">Rendir</label>
+          <label><input type="radio" name="mode" value="concurso">Concurso</label>
         </div>
         <p id="mode-detail" class="mode-detail"></p>
       </fieldset>
@@ -138,6 +139,23 @@
       <div class="actions" id="answer-actions"><button id="mic" class="secondary" type="button" aria-pressed="false" title="El navegador puede enviar el audio a su proveedor de dictado.">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
       <div class="actions" id="feedback-actions" hidden><button id="next" class="primary" type="button">Seguir</button></div>
       <audio id="voice-audio" hidden></audio>
+    </section>
+    <section class="panel quiz" id="quiz" hidden aria-label="Concurso">
+      <div class="material-title"><p class="eyebrow" id="quiz-host"></p><button class="text-button" id="quiz-stop" type="button" hidden>Me planto</button></div>
+      <ol id="quiz-ladder" class="quiz-ladder" aria-label="Escalera de premios"></ol>
+      <p class="quiz-prize"><span>Por <strong id="quiz-amount"></strong></span><span id="quiz-safe"></span></p>
+      <p id="quiz-line" class="reaction"></p>
+      <h2 id="quiz-question"></h2>
+      <p id="quiz-quote" class="quiz-quote" hidden></p>
+      <div id="quiz-options" class="quiz-options" role="group" aria-label="Opciones"></div>
+      <details id="quiz-source" class="source" hidden><summary>Según tus apuntes</summary><p id="quiz-source-text"></p></details>
+      <div class="quiz-lifelines">
+        <button id="quiz-fifty" class="secondary" type="button" title="Saca dos opciones incorrectas. Una vez por concurso.">50/50</button>
+        <button id="quiz-people" class="secondary" type="button" title="Muestra qué votaría la gente. Una vez por concurso.">Qué dice la gente</button>
+        <button class="text-button" id="quiz-repeat" type="button">♪ Escuchar de nuevo</button>
+      </div>
+      <p class="status" id="quiz-status" role="status"></p>
+      <div class="actions" id="quiz-after" hidden><button id="quiz-next" class="primary" type="button">Siguiente pregunta</button></div>
     </section>
     <section class="panel live" id="live" hidden>
       <div class="material-title"><p class="eyebrow">VOZ EN VIVO</p><button id="end-live" type="button" class="text-button">Terminar</button></div>

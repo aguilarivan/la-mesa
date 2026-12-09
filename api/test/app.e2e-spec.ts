@@ -183,6 +183,29 @@ describe('GET /ai/status', () => {
   });
 });
 
+describe('POST /ai/quiz', () => {
+  const quiz = {
+    profile: 'demo',
+    character: 0,
+    level: 1,
+    topic: 'Memoria de trabajo',
+    passage: 'Memoria de trabajo: mantiene información por poco tiempo.',
+    notes: 'Memoria de trabajo: mantiene información por poco tiempo.',
+  };
+
+  it('en demo las preguntas las arma el navegador', async () => {
+    await start();
+    expect((await api().post('/ai/quiz').send(quiz)).status).toBe(409);
+    expect(
+      (
+        await api()
+          .post('/ai/quiz')
+          .send({ ...quiz, level: 0 })
+      ).status,
+    ).toBe(400);
+  });
+});
+
 describe('POST /ai/turn', () => {
   it('en demo avisa que las repreguntas son del navegador', async () => {
     await start();
@@ -682,6 +705,12 @@ describe('POST /ai/live', () => {
       'el estudiante aprende explicándote',
     );
     expect(await instructions({ mode: 'rendir' })).toContain('no des pistas');
+    // Solo la Dra. Vega tiene permiso para insultar.
+    const vega = await instructions({ character: 0 });
+    expect(vega).toContain('insulta al estudiante en broma');
+    expect(vega).toContain('A ver, hijo de puta.');
+    expect(vega).not.toContain('no insultes al estudiante');
+    expect(molina).toContain('no insultes al estudiante');
     const invalid = await api()
       .post('/ai/live')
       .send({ ...offer, mode: 'dormir' });
