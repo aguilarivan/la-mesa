@@ -1,1 +1,31 @@
-{"name":"la-mesa","private":true,"type":"module","scripts":{"start":"node server.js","configurar-voz":"python3 scripts/configure-voice.py"},"dependencies":{"three":"0.180.0"},"license":"MIT","engines":{"node":">=22.15"}}
+{
+  "name": "la-mesa",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "workspaces": [
+    "api"
+  ],
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "dev": "npm run start:dev --workspace api",
+    "build": "npm run build --workspace api",
+    "test": "npm test --workspace api",
+    "test:web": "playwright test",
+    "lint": "npm run lint --workspace api",
+    "ai:instalar": "node scripts/ai-service.mjs instalar",
+    "ai:voz": "node scripts/ai-service.mjs voz",
+    "ai": "node scripts/ai-service.mjs iniciar",
+    "test:ai": "node scripts/ai-service.mjs test",
+    "configurar-voz": "python3 scripts/configure-voice.py"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "engines": {
+    "node": ">=22.15"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

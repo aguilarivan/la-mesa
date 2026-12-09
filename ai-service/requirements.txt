@@ -1,0 +1,16 @@
+# Servicio local de La Mesa. Instalá todo con: npm run ai:instalar
+fastapi>=0.115,<1
+uvicorn>=0.30
+python-dotenv>=1,<2
+# FastAPI 0.165 falla con opentelemetry-api 1.46 (TypeError en get_logger): sacar cuando lo arreglen.
+opentelemetry-api>=1.44,<1.46
+# Voz a texto local (Whisper).
+faster-whisper>=1.1,<2
+# faster-whisper 1.2 usa un parámetro de PyAV que la versión 19 eliminó.
+av>=11,<19
+# Texto a voz con Edge (gratis, pero necesita internet).
+edge-tts>=7,<8
+# Texto a voz local, sin internet.
+piper-tts>=1.9,<2
+# Búsqueda en los apuntes (RAG) con LangChain.
+-r requirements-rag.txt

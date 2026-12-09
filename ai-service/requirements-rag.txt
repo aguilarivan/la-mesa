@@ -1,0 +1,7 @@
+# Búsqueda en los apuntes (RAG) con LangChain: fragmentos, embeddings y vectores en memoria.
+# La usan requirements.txt y requirements-dev.txt (los tests prueban LangChain con embeddings falsos).
+langchain-core>=1.2.5,<2
+langchain-text-splitters>=1,<2
+langchain-openai>=1,<2
+langchain-ollama>=1,<2
+numpy>=1.26
