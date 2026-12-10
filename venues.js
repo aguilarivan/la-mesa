@@ -6,3 +6,5 @@ export const venues = [
   {id:'abismo',name:'Aula submarina',description:'Un ojo de buey en el fondo del mar.',color:'#70d6c8',wall:0x124446,light:0x93f2df},
   {id:'bodegon',name:'Bodegón de barrio',description:'Azulejos, chamuyo y mantel a cuadros.',color:'#e7b278',wall:0x805b41,light:0xffca83}
 ];
+// Sala de la mesa de riesgo. No aparece entre los escenarios del examen.
+export const deskVenue = {id:'operaciones',name:'Mesa de operaciones',description:'Monitores con velas de 4H, 1D y 1W.',color:'#7fb8d8',wall:0x18232d,light:0xc4dcff};

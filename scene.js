@@ -1,7 +1,9 @@
 import * as T from './three.module.js';
-import {stage} from './app.js';
+import {stage} from './stage.js';
 import {roster} from './characters.js';
-import {venues} from './venues.js';
+import {venues,deskVenue} from './venues.js';
+
+const allVenues = [...venues,deskVenue];
 
 const mount = document.getElementById('scene-art');
 let renderer;
@@ -154,8 +156,56 @@ if (renderer) {
       lamp(room,x,4.03,0xffc474);
     }
   }
-  const roomBuilders = [chalkboard,library,magic,r=>porthole(r,false),r=>porthole(r,true),diner];
-  const rooms = venues.map((venue,i)=>{
+  function canvasTexture(width,height,draw) {
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    draw(canvas.getContext('2d'));
+    const texture = new T.CanvasTexture(canvas);
+    texture.colorSpace = T.SRGBColorSpace;
+    return texture;
+  }
+  function chart(label,seed,bias) {
+    return canvasTexture(512,300,g=>{
+      g.fillStyle = '#0a1118';
+      g.fillRect(0,0,512,300);
+      g.strokeStyle = '#1b2833';
+      g.lineWidth = 2;
+      for (let y=60;y<300;y+=60) { g.beginPath(); g.moveTo(0,y); g.lineTo(512,y); g.stroke(); }
+      let price = 150;
+      const candles = [];
+      for (let i=0;i<28;i++) {
+        const open = price;
+        const close = open+Math.sin(i*.9+seed)*9+Math.cos(i*2.3+seed*1.7)*6+bias;
+        candles.push({open,close,
+          high:Math.max(open,close)+4+Math.abs(Math.sin(i*3.1+seed))*7,
+          low:Math.min(open,close)-4-Math.abs(Math.cos(i*2.7+seed))*7});
+        price = close;
+      }
+      const hi = Math.max(...candles.map(c=>c.high)), lo = Math.min(...candles.map(c=>c.low));
+      const y = value=>276-(value-lo)/(hi-lo)*206;
+      candles.forEach((c,i)=>{
+        const x = 26+i*17;
+        g.strokeStyle = g.fillStyle = c.close >= c.open ? '#3fbf8f' : '#e0605a';
+        g.beginPath(); g.moveTo(x,y(c.high)); g.lineTo(x,y(c.low)); g.stroke();
+        g.fillRect(x-5,Math.min(y(c.open),y(c.close)),10,Math.max(2,Math.abs(y(c.open)-y(c.close))));
+      });
+      g.fillStyle = '#a7bdd2';
+      g.font = '600 30px system-ui, sans-serif';
+      g.fillText(label,22,44);
+    });
+  }
+  function tradingFloor(room) {
+    [['BTC · 4H',.4,1.2],['BTC · 1W',2.1,2.6],['ORO · 1D',4.6,.7]].forEach(([label,seed,bias],i)=>{
+      const x = (i-1)*2.36;
+      box(room,0x0c1116,x,2.86,-2.86,2.2,1.38,.12);
+      box(room,new T.MeshBasicMaterial({map:chart(label,seed,bias)}),x,2.86,-2.79,2.06,1.22,.02);
+      box(room,0x1d262e,x,2.0,-2.9,.12,.3,.1);
+    });
+    for (const x of [-3.7,3.7]) lamp(room,x,3.3,0x9cc7ff);
+  }
+  const roomBuilders = [chalkboard,library,magic,r=>porthole(r,false),r=>porthole(r,true),diner,tradingFloor];
+  const rooms = allVenues.map((venue,i)=>{
     const room = new T.Group();
     box(room,venue.wall,0,2,-3.23,19,8,.25);
     box(room,0x241a17,0,-.1,0,22,.2,18);
@@ -200,7 +250,7 @@ if (renderer) {
     box(world,0x392a27,x,1.53,-.89,.92,1.43,.17);
     box(world,0x6b4d33,x,2.25,-.89,.99,.12,.21);
   }
-  const tableColors = [0x64584a,0x42261d,0x4e3b5d,0x4c6579,0x3a625e,0x703235];
+  const tableColors = [0x64584a,0x42261d,0x4e3b5d,0x4c6579,0x3a625e,0x703235,0x2c3842];
 
   for (const x of [-2.34,0,2.34]) {
     const paper = box(world,0xbfb091,x+.18,1.328,.93,.62,.014,.49);
@@ -412,14 +462,14 @@ if (renderer) {
     if (currentVenue !== stage.venue) {
       if (currentVenue >= 0) world.remove(rooms[currentVenue]);
       currentVenue = stage.venue;
-      const venue = venues[currentVenue];
+      const venue = allVenues[currentVenue];
       world.add(rooms[currentVenue]);
       world.background.setHex(venue.wall);
       world.fog.color.setHex(venue.wall);
       key.color.setHex(venue.light);
       rim.color.setHex(venue.light);
       counter.material = edge.material = material(tableColors[currentVenue]);
-      tabletop.material = currentVenue === 5 ? checkered : [3,4].includes(currentVenue) ? material(tableColors[currentVenue]) : wood;
+      tabletop.material = currentVenue === 5 ? checkered : [3,4,6].includes(currentVenue) ? material(tableColors[currentVenue]) : wood;
     }
     const currentSeats = stage.seats.join(',');
     if (currentSeats !== previousSeats) {

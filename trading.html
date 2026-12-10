@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#100f0c">
+  <title>La Mesa · Mesa de riesgo y diario</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="trading.css">
+  <script src="trading.js" type="module"></script>
+  <script src="scene.js" type="module"></script>
+</head>
+<body class="trading">
+<header class="top">
+  <a class="brand" href="/trading"><span class="seal" aria-hidden="true"><i></i><i></i><i></i></span><span>La Mesa<small>Mesa de riesgo</small></span></a>
+  <nav class="tabs" aria-label="Secciones">
+    <button type="button" id="tab-mesa" aria-pressed="true">Mesa de riesgo</button>
+    <button type="button" id="tab-diario" aria-pressed="false">Diario</button>
+    <a href="./">Examen oral</a>
+  </nav>
+  <button id="sound" class="sound" type="button" aria-pressed="true">♪ <span>Voz activada</span></button>
+</header>
+<main>
+  <section id="vista-mesa" class="vista">
+    <div class="intro">
+      <div class="intro-copy">
+        <h1 id="title" tabindex="-1">Llevá tu idea a la mesa<span>.</span></h1>
+        <p id="intro">Cargá el plan. La mesa calcula el tamaño y tres especialistas te lo discuten antes de que entres.</p>
+      </div>
+      <div class="market" id="market" aria-live="polite"></div>
+    </div>
+    <div class="layout" id="layout" data-stage="setup">
+      <section class="scene" id="scene" aria-label="Vista de la mesa de riesgo">
+        <div class="scene-art" id="scene-art"></div>
+        <div class="scene-top"><span><b></b> <span id="scene-status">MESA DE OPERACIONES</span></span><span id="round-label">PLAN</span></div>
+        <div class="cast" id="cast"></div>
+        <div class="scene-caption" id="scene-caption">La mesa espera tu plan.</div>
+        <div class="verdict" id="verdict" hidden><h2 id="verdict-title"></h2></div>
+      </section>
+
+      <section class="panel plan" id="plan">
+        <form id="plan-form" novalidate>
+          <div class="material-title"><h2>Tu plan</h2><button type="button" class="text-button" id="usar-precio" disabled>Usar precio actual</button></div>
+          <div class="fields">
+            <label>Activo<select name="activo"><option value="BTC">Bitcoin</option><option value="ORO">Oro</option></select></label>
+            <label>Dirección<select name="lado"><option value="long">Long</option><option value="short">Short</option></select></label>
+            <label>Temporalidad<select name="tf"><option>4H</option><option selected>1D</option><option>1W</option></select></label>
+            <label>Setup<input name="setup" list="setups" maxlength="80" placeholder="Retesteo de nivel" autocomplete="off"></label>
+            <label>Entrada<input name="entrada" inputmode="decimal" autocomplete="off"></label>
+            <label>Stop<input name="stop" inputmode="decimal" autocomplete="off"></label>
+            <label>Objetivo<input name="objetivo" inputmode="decimal" autocomplete="off"></label>
+            <label>Riesgo por trade (%)<input name="riesgoPct" inputmode="decimal" value="1" autocomplete="off"></label>
+            <label>Instrumento<select name="instrumento"><option value="perp">Perpetuo</option><option value="spot">Spot</option><option value="cfd">CFD o futuro</option></select></label>
+            <label id="campo-apalancamiento">Apalancamiento<input name="apalancamiento" inputmode="decimal" value="3" autocomplete="off"></label>
+            <label>Días estimados<input name="dias" inputmode="decimal" placeholder="10" autocomplete="off"></label>
+            <label>Gráfico<input name="grafico" type="url" placeholder="https://www.tradingview.com/x/…" autocomplete="off"></label>
+            <label class="wide">Tesis e invalidación<textarea name="tesis" rows="3" maxlength="1500" placeholder="Por qué entrás y qué tendría que pasar para que la idea deje de valer."></textarea></label>
+          </div>
+          <datalist id="setups"></datalist>
+          <dl class="calc" id="calc"></dl>
+          <p class="status" id="plan-status" role="status"></p>
+          <div class="wizard-nav">
+            <label class="voice-note check" id="ia-option" hidden><input type="checkbox" id="usar-ia" checked> Preguntas con OpenAI (envía el plan y los datos de mercado)</label>
+            <button class="primary" type="submit" id="a-la-mesa">Llevar a la mesa</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel turn" id="turno" hidden>
+        <div class="material-title"><p class="eyebrow" id="speaker"></p><button class="text-button" id="cancelar" type="button">Volver al plan</button></div>
+        <ul class="obs" id="obs" aria-label="Observaciones de este especialista"></ul>
+        <h2 id="question"></h2>
+        <div class="tools"><button class="text-button" id="repeat" type="button">♪ Escuchar pregunta</button><button class="text-button" id="pass" type="button">Pasar</button></div>
+        <label for="answer">Tu respuesta</label>
+        <textarea id="answer" maxlength="2500" rows="4" placeholder="Respondé con tu plan, no con lo que esperás que pase."></textarea>
+        <p class="status" id="turn-status" role="status"></p>
+        <div class="actions"><button id="mic" class="secondary" type="button">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
+      </section>
+
+      <section class="panel resultado" id="resultado" hidden>
+        <p class="eyebrow">VEREDICTO DE LA MESA</p>
+        <h2 id="result-title"></h2>
+        <p class="muted" id="result-summary"></p>
+        <ul class="motivos" id="motivos"></ul>
+        <dl class="calc" id="result-calc"></dl>
+        <p class="status" id="result-status" role="status"></p>
+        <div class="result-actions">
+          <button class="secondary" id="corregir" type="button">Corregir el plan</button>
+          <button class="secondary" id="guardar-idea" type="button">Guardar como idea</button>
+          <button class="primary" id="registrar" type="button">Registrar entrada</button>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <section id="vista-diario" class="vista diario" hidden>
+    <div class="intro">
+      <div class="intro-copy">
+        <h1 id="diario-title" tabindex="-1">Tu diario<span>.</span></h1>
+        <p>Cada trade en R, con el veredicto de la mesa y lo que hiciste de verdad.</p>
+      </div>
+      <div class="diario-acciones">
+        <button class="secondary" id="ajustes" type="button">Ajustes</button>
+        <button class="secondary" id="exportar-csv" type="button">Exportar CSV</button>
+        <button class="secondary" id="exportar-json" type="button">Respaldo</button>
+        <button class="secondary" id="importar" type="button">Importar</button>
+        <input type="file" id="importar-archivo" accept=".json,application/json" hidden>
+        <button class="primary" id="nueva" type="button">Nueva operación</button>
+      </div>
+    </div>
+    <p class="status" id="diario-status" role="status"></p>
+    <div class="diario-cuerpo">
+      <section class="panel kpis" id="kpis" aria-label="Resumen"></section>
+      <section class="panel curva-panel">
+        <div class="material-title"><h3>Curva en R</h3><span class="muted" id="curva-nota"></span></div>
+        <div id="curva" class="curva"></div>
+      </section>
+      <section class="panel patrones-panel">
+        <div class="material-title"><h3>Patrones de conducta</h3><button class="text-button" id="revision" type="button" hidden>Pedir revisión a la mesa</button></div>
+        <div id="revision-out" class="revision" hidden></div>
+        <ul id="patrones" class="patrones"></ul>
+      </section>
+      <section class="panel grupos-panel">
+        <div class="material-title"><h3>Por grupo</h3><div class="chips" id="grupo-tabs"></div></div>
+        <div class="tabla-scroll"><table id="grupos"></table></div>
+      </section>
+      <section class="panel tabla-panel">
+        <div class="material-title"><h3>Operaciones</h3><div class="chips" id="filtros"></div></div>
+        <div class="tabla-scroll"><table id="operaciones"></table></div>
+      </section>
+    </div>
+  </section>
+  <footer><span>LA MESA · TRADING</span><span id="ai-mode">PROTOTIPO</span></footer>
+</main>
+
+<dialog id="dlg-operacion" class="dlg" aria-labelledby="dlg-operacion-title">
+  <form id="form-operacion" method="dialog" novalidate>
+    <h2 id="dlg-operacion-title">Operación</h2>
+    <div class="fields">
+      <label>Activo<select name="activo"><option value="BTC">Bitcoin</option><option value="ORO">Oro</option></select></label>
+      <label>Dirección<select name="lado"><option value="long">Long</option><option value="short">Short</option></select></label>
+      <label>Temporalidad<select name="tf"><option>4H</option><option>1D</option><option>1W</option></select></label>
+      <label>Setup<input name="setup" list="setups" maxlength="80" autocomplete="off"></label>
+      <label>Entrada<input name="entrada" inputmode="decimal" autocomplete="off"></label>
+      <label>Stop inicial<input name="stop" inputmode="decimal" autocomplete="off"></label>
+      <label>Objetivo<input name="objetivo" inputmode="decimal" autocomplete="off"></label>
+      <label>Riesgo por trade (%)<input name="riesgoPct" inputmode="decimal" autocomplete="off"></label>
+      <label>Instrumento<select name="instrumento"><option value="perp">Perpetuo</option><option value="spot">Spot</option><option value="cfd">CFD o futuro</option></select></label>
+      <label>Apalancamiento<input name="apalancamiento" inputmode="decimal" autocomplete="off"></label>
+      <label>Estado<select name="estado"><option value="idea">Idea</option><option value="abierto">Abierta</option><option value="descartado">Descartada</option></select></label>
+      <label>Apertura<input name="apertura" type="datetime-local"></label>
+      <label class="wide">Gráfico<input name="grafico" type="url" placeholder="https://www.tradingview.com/x/…" autocomplete="off"></label>
+      <label class="wide">Tesis e invalidación<textarea name="tesis" rows="3" maxlength="1500"></textarea></label>
+    </div>
+    <p class="status" id="operacion-status" role="status"></p>
+    <div class="wizard-nav"><button class="secondary" value="cancel" formnovalidate type="submit">Cancelar</button><button class="primary" id="guardar-operacion" type="button">Guardar</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-cierre" class="dlg" aria-labelledby="dlg-cierre-title">
+  <form id="form-cierre" method="dialog" novalidate>
+    <h2 id="dlg-cierre-title">Cerrar operación</h2>
+    <p class="muted" id="cierre-resumen"></p>
+    <div class="fields">
+      <label>Precio de salida<input name="precio" inputmode="decimal" autocomplete="off"></label>
+      <label>Fecha de salida<input name="fecha" type="datetime-local"></label>
+      <label>Motivo<select name="motivo"><option value="objetivo">Tocó el objetivo</option><option value="stop">Tocó el stop</option><option value="trailing">Stop dinámico</option><option value="manual">Cierre manual</option></select></label>
+      <label>Stop final<input name="stopFinal" inputmode="decimal" placeholder="Si lo moviste" autocomplete="off"></label>
+      <label>¿Cómo te sentiste?<select name="emocion" id="emociones"></select></label>
+      <label>Gráfico de cierre<input name="grafico" type="url" placeholder="https://www.tradingview.com/x/…" autocomplete="off"></label>
+    </div>
+    <fieldset class="errores"><legend>¿Algo de esto pasó?</legend><div id="errores"></div></fieldset>
+    <label class="nota">Qué aprendiste<textarea name="nota" id="cierre-nota" rows="3" maxlength="2000" placeholder="Contalo como si se lo explicaras a la mesa."></textarea></label>
+    <p class="calc-line" id="cierre-r"></p>
+    <p class="status" id="cierre-status" role="status"></p>
+    <div class="wizard-nav"><button class="secondary" id="cierre-mic" type="button">Dictar</button><span><button class="secondary" value="cancel" formnovalidate type="submit">Cancelar</button> <button class="primary" id="guardar-cierre" type="button">Cerrar operación</button></span></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-ajustes" class="dlg" aria-labelledby="dlg-ajustes-title">
+  <form id="form-ajustes" method="dialog" novalidate>
+    <h2 id="dlg-ajustes-title">Ajustes</h2>
+    <div class="fields">
+      <label>Capital (US$)<input name="capital" inputmode="decimal" autocomplete="off"></label>
+      <label>Riesgo máximo por trade (%)<input name="riesgoMax" inputmode="decimal" autocomplete="off"></label>
+      <label>Riesgo máximo abierto (%)<input name="riesgoCartera" inputmode="decimal" autocomplete="off"></label>
+      <label>Margen de mantenimiento (%)<input name="mantenimiento" inputmode="decimal" autocomplete="off"></label>
+      <label>Comisión perpetuo o CFD (% por lado)<input name="comisionPerp" inputmode="decimal" autocomplete="off"></label>
+      <label>Comisión spot (% por lado)<input name="comisionSpot" inputmode="decimal" autocomplete="off"></label>
+    </div>
+    <h3>Calendario macro</h3>
+    <p class="muted">Las reuniones de la Fed de 2027 ya están cargadas. Sumá CPI, empleo u otros datos que sigas.</p>
+    <ul class="eventos" id="eventos"></ul>
+    <div class="evento-nuevo">
+      <input type="date" id="evento-fecha" aria-label="Fecha del evento">
+      <input id="evento-nombre" maxlength="80" placeholder="CPI de EE. UU." aria-label="Nombre del evento">
+      <select id="evento-impacto" aria-label="Impacto"><option value="alto">Alto</option><option value="medio">Medio</option></select>
+      <button class="secondary" id="evento-agregar" type="button">Agregar</button>
+    </div>
+    <p class="status" id="ajustes-status" role="status"></p>
+    <div class="wizard-nav"><button class="secondary" value="cancel" formnovalidate type="submit">Cancelar</button><button class="primary" id="guardar-ajustes" type="button">Guardar</button></div>
+  </form>
+</dialog>
+</body>
+</html>

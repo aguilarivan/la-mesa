@@ -1,1 +1,1 @@
-{"name":"la-mesa","private":true,"type":"module","scripts":{"start":"node server.js","configurar-voz":"python3 scripts/configure-voice.py"},"dependencies":{"three":"0.180.0"},"license":"MIT","engines":{"node":">=22.15"}}
+{"name":"la-mesa","private":true,"type":"module","scripts":{"start":"node server.js","configurar-voz":"python3 scripts/configure-voice.py","test":"node --test"},"dependencies":{"three":"0.180.0"},"license":"MIT","engines":{"node":">=22.15"}}

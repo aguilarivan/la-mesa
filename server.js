@@ -5,6 +5,8 @@ import { aiConfigured, oralTurn } from './oral-ai.js';
 import { createRealtimeCall } from './realtime.js';
 import { demoAudioFiles } from './demo-content.js';
 import { closingAudioFiles } from './exam-outcome.js';
+import { createJournal } from './trading/diario.js';
+import { createTradingRoutes } from './trading/rutas.js';
 
 const files = new Map([
   ['/', ['index.html','text/html']], ['/style.css',['style.css','text/css']],
@@ -14,6 +16,10 @@ const files = new Map([
   ['/plantel-raros.webp',['plantel-raros.webp','image/webp']], ['/escenarios.webp',['escenarios.webp','image/webp']],
   ['/three.module.js',['node_modules/three/build/three.module.js','text/javascript']],
   ['/three.core.js',['node_modules/three/build/three.core.js','text/javascript']],
+  ['/stage.js',['stage.js','text/javascript']],
+  ['/trading',['trading.html','text/html']], ['/trading.css',['trading.css','text/css']],
+  ['/trading.js',['trading.js','text/javascript']], ['/trading-diario.js',['trading-diario.js','text/javascript']],
+  ...['riesgo','estadisticas','personajes','eventos','ui'].map(name=>['/trading/'+name+'.js',['trading/'+name+'.js','text/javascript']]),
   ...[...demoAudioFiles,...closingAudioFiles].map(name=>['/audio/'+name+'.mp3',['audio/'+name+'.mp3','audio/mpeg']])
 ]);
 function readPdf(pdf) {
@@ -32,6 +38,29 @@ function readPdf(pdf) {
 function sendJson(res,status,data) {
   res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}).end(JSON.stringify(data));
 }
+async function readJson(req,res,limit) {
+  if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
+    sendJson(res,415,{error:'Consulta inválida.'});
+    return undefined;
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req.iterator({destroyOnReturn:false})) {
+    size += chunk.length;
+    if (size > limit) {
+      sendJson(res,413,{error:'La consulta es demasiado larga.'});
+      return undefined;
+    }
+    chunks.push(chunk);
+  }
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString());
+  } catch {
+    sendJson(res,400,{error:'Consulta inválida.'});
+    return undefined;
+  }
+}
+const trading = createTradingRoutes({journal:createJournal(process.env.LA_MESA_DIARIO || undefined),aiConfigured});
 const port = Number(process.env.PORT || 4173);
 let pdfInUse = false;
 const server = createServer({requestTimeout:20000,headersTimeout:10000},async (req,res)=>{
@@ -52,22 +81,8 @@ const server = createServer({requestTimeout:20000,headersTimeout:10000},async (r
   if (req.method === 'GET' && req.url === '/ai/status') return sendJson(res,200,{enabled:aiConfigured()});
   if (req.method === 'POST' && ['/ai/turn','/ai/live'].includes(req.url)) {
     if (!aiConfigured()) return sendJson(res,503,{error:'IA sin configurar.'});
-    if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
-      return sendJson(res,415,{error:'Consulta inválida.'});
-    }
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req.iterator({destroyOnReturn:false})) {
-      size += chunk.length;
-      if (size > 180000) return sendJson(res,413,{error:'La consulta es demasiado larga.'});
-      chunks.push(chunk);
-    }
-    let input;
-    try {
-      input = JSON.parse(Buffer.concat(chunks).toString());
-    } catch {
-      return sendJson(res,400,{error:'Consulta inválida.'});
-    }
+    const input = await readJson(req,res,180000);
+    if (input === undefined) return;
     try {
       if (req.url === '/ai/live') {
         const answer = await createRealtimeCall(input);
@@ -103,6 +118,7 @@ const server = createServer({requestTimeout:20000,headersTimeout:10000},async (r
       pdfInUse = false;
     }
   }
+  if (await trading(req,res,{sendJson,readJson})) return;
   const item = files.get(req.url);
   if (req.method !== 'GET' || !item) return res.writeHead(404).end();
   try {
@@ -113,5 +129,6 @@ const server = createServer({requestTimeout:20000,headersTimeout:10000},async (r
   }
 });
 server.listen(port,'127.0.0.1',function(){
-  console.log('La Mesa · http://127.0.0.1:' + this.address().port);
+  const base = 'http://127.0.0.1:' + this.address().port;
+  console.log('La Mesa · ' + base + '\nMesa de riesgo y diario · ' + base + '/trading');
 });

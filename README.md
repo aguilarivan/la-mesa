@@ -25,11 +25,26 @@ Un insulto dirigido al examinador o dos intentos seguidos sin respuesta pueden c
 
 El modo en vivo usa Realtime por WebRTC. La casilla **Usar OpenAI también por texto** activa preguntas y devoluciones generadas, sin entrar a una llamada. Los modelos se pueden cambiar con `OPENAI_REALTIME_MODEL` y `OPENAI_MODEL`.
 
+## Mesa de riesgo y diario de trading
+
+Con el mismo `npm start`, abrí [la mesa de riesgo](http://127.0.0.1:4173/trading). Está pensada para operar Bitcoin y oro en 4H, 1D y 1W.
+
+- **Mesa de riesgo.** Cargás entrada, stop, objetivo y riesgo por trade. La app calcula el tamaño, el nocional, el R:R neto, la liquidación aproximada, las comisiones y el funding del período. Después, tres personajes revisan el plan: Dra. Vega mira el riesgo, Profe Cruz arma el argumento en contra con la estructura y los niveles, y Dr. Salvatierra revisa el calendario macro y los derivados. Al final hay un veredicto: aprobado, revisar o rechazado. Las reglas de riesgo se calculan en código: si un plan supera tu límite por trade o te liquidan antes del stop, queda rechazado aunque la IA opine otra cosa.
+- **Diario.** Guarda cada operación con el veredicto de la mesa y el contexto de mercado al entrar. Al cerrar, anotás el precio de salida, los errores, cómo te sentiste y qué aprendiste, por escrito o con dictado. Calcula acierto, expectativa, factor de beneficio y drawdown en R, por setup, temporalidad, activo y veredicto. También detecta patrones, como mover el stop, operar contra el semanal o entrar después de dos pérdidas. Se exporta a CSV o a un respaldo JSON.
+
+Los datos de mercado salen de la API pública de Binance, sin clave: velas de BTC/USDT y de PAXG/USDT, un token respaldado por oro que se usa como referencia, más el funding y el open interest de los perpetuos. Si Binance no responde desde tu red, la mesa revisa igual el plan, sin contexto de mercado. El calendario trae las reuniones de la Fed de 2027. El CPI, el informe de empleo y otros datos se cargan en **Ajustes**.
+
+Sin clave de OpenAI, todo funciona con reglas locales. Con clave, las preguntas, el veredicto y la revisión del diario se generan con el modelo de `OPENAI_MODEL`. La mesa evalúa tu proceso. No predice el precio ni es asesoramiento financiero.
+
+Para correr las pruebas: `npm test`.
+
 ## Privacidad y alcance
 
 - La demo escrita funciona localmente. Si usás el dictado, el navegador puede enviar audio a su propio proveedor.
 - La práctica escrita con IA envía extractos de los apuntes y el diálogo a OpenAI. La voz en vivo envía el audio del micrófono, material de estudio y contexto de la charla a OpenAI.
-- La app no guarda apuntes, audio ni transcripciones en el servidor. La clave vive en el servidor local, fuera de Git.
+- El examen no guarda apuntes, audio ni transcripciones en el servidor. La clave vive en el servidor local, fuera de Git.
+- El diario de trading se guarda en `datos/diario.json`, fuera de Git. Podés cambiar la ruta con la variable `LA_MESA_DIARIO` y bajar un respaldo desde el diario.
+- La mesa con IA envía a OpenAI el plan con sus montos, los cálculos, el contexto de mercado y tus respuestas. La revisión del diario envía tus métricas y tus últimos 40 trades cerrados, con sus notas.
 - El repositorio es público y el programa está pensado para uso local. Para ofrecerlo como servicio hacen falta controles adicionales de acceso, privacidad y consumo. Consultá [Seguridad](SECURITY.md).
 
 ## Contribuir

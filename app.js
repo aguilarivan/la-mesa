@@ -3,8 +3,9 @@ import { LiveCall } from './live-call.js';
 import { venues } from './venues.js';
 import { example, demoCast, demoLines } from './demo-content.js';
 import { classifyAnswer, stuckLimit, closingLines } from './exam-outcome.js';
+import { stage } from './stage.js';
 
-export const stage = { seats:[], venue:0, active:-1, lookAt:-1, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
+stage.voiceLevel = ()=>liveCall?.voiceLevel();
 let liveCall, liveNotes = '', liveHistory = [];
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
