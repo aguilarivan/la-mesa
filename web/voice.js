@@ -55,7 +55,8 @@ export class Recorder {
     return this.media?.state === 'recording';
   }
 
-  async start(maxSeconds = 120) {
+  /** Con `untilSilence`, una pausa después de hablar termina la grabación. */
+  async start(maxSeconds = 120,{untilSilence = true} = {}) {
     const request = ++this.request;
     let stream, stopWatching;
     try {
@@ -69,7 +70,7 @@ export class Recorder {
       const mimeType = recordingTypes.find(type=>MediaRecorder.isTypeSupported(type));
       const media = new MediaRecorder(stream,mimeType ? {mimeType} : {});
       const chunks = [];
-      stopWatching = watchSilence(stream,()=>{ if (this.media === media) this.stop(); });
+      stopWatching = untilSilence ? watchSilence(stream,()=>{ if (this.media === media) this.stop(); }) : ()=>{};
       media.ondataavailable = event=>{ if (event.data.size) chunks.push(event.data); };
       media.onstop = ()=>{
         clearTimeout(timer);

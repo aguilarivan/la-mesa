@@ -31,6 +31,26 @@ test('la grabación termina sola cuando dejás de hablar', async ({ page }) => {
   await expect(page.locator('#mic')).toHaveText('Hablar');
 });
 
+test('en la exposición del bolillero, las pausas no cortan la grabación y terminar la entrega', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await fakeServerVoice(page, { transcript: 'La memoria de trabajo mantiene información por un período breve.' });
+  await prepare(page, { mode: 'bolillero' });
+  await page.getByRole('button', { name: 'Ir al bolillero' }).click();
+  await page.locator('#bolillero-prep-time').selectOption('0');
+  await page.getByRole('button', { name: 'Girar el bolillero' }).click();
+  await question(page);
+  await page.getByRole('button', { name: 'Hablar' }).click();
+  await expect(page.locator('#mic')).toHaveText('Terminar de hablar');
+  // El micrófono de prueba ya hizo más de una pausa larga y la grabación sigue.
+  await page.waitForTimeout(4500);
+  await expect(page.locator('#mic')).toHaveText('Terminar de hablar');
+  await page.getByRole('button', { name: 'Terminar la exposición' }).click();
+  // Se transcribe y se entrega sin otro toque: la presidencia ya repregunta.
+  await expect(page.locator('#speaker')).toHaveText('Dra. Vega · Repregunta', { timeout: 15_000 });
+  await page.getByRole('button', { name: 'Terminar' }).click();
+  await expect(page.locator('.review-item').first()).toContainText('La memoria de trabajo mantiene información por un período breve.');
+});
+
 test('la voz empieza por la primera frase y la mesa lee su devolución', async ({ page }) => {
   const spoken = await fakeServerVoice(page);
   // Cuántos audios terminaron de sonar: «ended» no burbujea, pero pasa por la captura.

@@ -285,6 +285,95 @@ describe('OralService.turn', () => {
     expect(ragFor).not.toHaveBeenCalled();
   });
 
+  describe('bolillero', () => {
+    const program = ['Memoria de trabajo', 'Memoria episódica', 'Olvido'];
+    const exposition = (changes: Record<string, unknown> = {}) =>
+      input({
+        mode: 'bolillero',
+        phase: 'exposición',
+        character: 0,
+        topic: 'Bolilla 2: La memoria',
+        passage: 'x'.repeat(5000),
+        question: 'Bolilla 2: La memoria. Tenés la palabra.',
+        answer: 'y'.repeat(5000),
+        program,
+        ...changes,
+      });
+
+    it('evalúa la exposición contra la bolilla y marca los temas que desarrolló', async () => {
+      const { service, request, payload } = serviceAnswering(async () => ({
+        evaluation: {
+          verdict: 'incompleta',
+          missing: 'el olvido',
+          criteria: [true, true, false],
+        },
+        feedback: ' Desarrollaste dos de los tres temas. ',
+        covered: [true, true, false],
+        question: ' No nombraste el olvido. ¿Qué es? ',
+        hint: 'No debería verse.',
+      }));
+
+      await expect(service.turn(exposition())).resolves.toEqual({
+        explanation: '',
+        question: 'No nombraste el olvido. ¿Qué es?',
+        hint: '',
+        feedback: 'Desarrollaste dos de los tres temas.',
+        evaluation: {
+          verdict: 'incompleta',
+          missing: 'el olvido',
+          criteria: [true, true, false],
+        },
+        covered: [true, true, false],
+      });
+      expect(request().system).toContain('Modo bolillero');
+      expect(request().maxTokens).toBe(650);
+      expect(Object.keys(request().schema.properties)).toEqual([
+        'evaluation',
+        'feedback',
+        'covered',
+        'question',
+      ]);
+      // La unidad entera y la exposición completa llegan al modelo.
+      expect(payload()).toMatchObject({
+        mode: 'bolillero',
+        phase: 'exposición',
+        program,
+        rubric: expect.any(Array),
+      });
+      expect(payload().passage).toHaveLength(5000);
+      expect(payload().answer).toHaveLength(5000);
+    });
+
+    it('descarta una cobertura que no coincide con el programa', async () => {
+      const { service } = serviceAnswering(async () => ({
+        evaluation,
+        feedback: 'Anotado.',
+        covered: [true, 'sí'],
+        question: '¿Y el olvido?',
+      }));
+      expect(await service.turn(exposition())).not.toHaveProperty('covered');
+    });
+
+    it('las repreguntas no traen pistas ni piden el programa', async () => {
+      const { service, request, payload } = serviceAnswering(async () => ({
+        evaluation,
+        feedback: 'Anotado.',
+        question: '¿Y en un caso?',
+        hint: 'No debería verse.',
+      }));
+      const turn = await service.turn(input({ mode: 'bolillero', program }));
+      expect(turn.hint).toBe('');
+      expect(turn).not.toHaveProperty('covered');
+      expect(request().schema.properties).not.toHaveProperty('hint');
+      expect(payload()).not.toHaveProperty('program');
+    });
+
+    it('recorta el programa a treinta temas', () => {
+      const long = Array.from({ length: 45 }, (_, i) => `Tema ${i}`);
+      expect(exposition({ program: long }).program).toHaveLength(30);
+    });
+  });
+
   it('recorta el historial a los últimos ocho turnos', () => {
     const history = Array.from({ length: 12 }, (_, i) => ({
       teacher: 'Lola',
@@ -318,6 +407,9 @@ describe('turnOutput', () => {
       'evaluation',
       'feedback',
     ]);
+    expect(Object.keys(turnOutput('bolillero', 'apertura').properties)).toEqual(
+      ['question'],
+    );
   });
 });
 
@@ -361,6 +453,31 @@ describe('OralService.summary', () => {
         },
       ],
     });
+  });
+
+  it('en el bolillero, el comentario empieza por la exposición', async () => {
+    const { service, request, payload } = serviceAnswering(async () => ({
+      comment: 'Expusiste con orden.',
+      suggestions: [],
+    }));
+    await service.summary(
+      summarySchema.parse({
+        profile: 'nube',
+        mode: 'bolillero',
+        items: [
+          {
+            character: 0,
+            topic: 'Bolilla 2: La memoria',
+            question: 'Bolilla 2: La memoria. Tenés la palabra.',
+            answer: 'La memoria de trabajo mantiene información…',
+            verdict: 'incompleta',
+            missing: 'el olvido',
+          },
+        ],
+      }),
+    );
+    expect(request().system).toContain('Si mode es bolillero');
+    expect(payload()).toMatchObject({ mode: 'bolillero' });
   });
 
   it('rechaza un comentario vacío', async () => {
@@ -436,7 +553,10 @@ describe('OralService.summary', () => {
       const { service, payload } = serviceAnswering(async () => question);
       await service.quiz(quiz({ character: 0 }));
       expect(payload()).not.toHaveProperty('strongLanguage');
-      expect(payload().speech).toHaveProperty('fillers', expect.arrayContaining(['Al punto.']));
+      expect(payload().speech).toHaveProperty(
+        'fillers',
+        expect.arrayContaining(['Al punto.']),
+      );
     });
 
     it('rechaza una pregunta sin cuatro opciones distintas', async () => {

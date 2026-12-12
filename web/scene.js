@@ -2,6 +2,7 @@ import * as T from './three.module.js';
 import {stage} from './app.js';
 import {roster} from './characters.js';
 import {venues} from './venues.js';
+import {createBolillero} from './bolillero-3d.js';
 
 const mount = document.getElementById('scene-art');
 let renderer;
@@ -399,6 +400,48 @@ if (renderer) {
   }
 
   const models = roster.map(person);
+
+  // El bolillero se apoya en la mesa, delante de quien preside. app.js lo maneja con stage.bolillero.
+  const bolillero = createBolillero(T);
+  bolillero.root.position.set(0,1.32,1.95);
+  stage.bolillero = {
+    show(count) {
+      bolillero.setBalls(count);
+      if (!bolillero.root.parent) world.add(bolillero.root);
+    },
+    hide() {
+      bolillero.reset();
+      if (bolillero.root.parent) world.remove(bolillero.root);
+    },
+    // Con movimiento reducido, o si no se ve la mesa, la bolilla sale sin animación.
+    draw: numbers=>bolillero.draw(numbers,{instant:reduce.matches || !bolillero.root.parent || document.hidden}),
+    skip: ()=>bolillero.skip(),
+    keep: number=>bolillero.keep(number),
+    reset: ()=>bolillero.reset(),
+    release: ()=>bolillero.release()
+  };
+  // La cámara solo se desplaza: mira siempre en la misma dirección, hacia donde haga falta.
+  const home = new T.Vector3(0,1.78,0);
+  const offset = camera.position.clone().sub(home);
+  const view = {target:home.clone(),zoom:1};
+  const goal = new T.Vector3();
+  function updateCamera(dt) {
+    const focus = bolillero.root.parent ? bolillero.focus() : null;
+    const zoom = focus ? focus.zoom : 1;
+    if (focus) goal.copy(bolillero.root.localToWorld(focus.point));
+    else goal.copy(home);
+    const k = reduce.matches ? 1 : 1-Math.exp(-dt*3.4);
+    view.target.lerp(goal,k);
+    view.zoom += (zoom-view.zoom)*k;
+    camera.position.copy(view.target).add(offset);
+    if (Math.abs(camera.zoom-view.zoom) > 1e-5) {
+      camera.zoom = view.zoom;
+      camera.updateProjectionMatrix();
+    }
+    return view.target.distanceToSquared(goal) > 1e-6 || Math.abs(view.zoom-zoom) > 1e-3;
+  }
+  let cameraMoving = false;
+  const lean = models.map(()=>0);
   let previousSeats = '';
   let beat = -1;
   let accentTime = -10;
@@ -407,10 +450,14 @@ if (renderer) {
   function frame(now) {
     if (document.hidden || renderer.domElement.hidden || !mount.clientWidth) return;
     const t = now/1000;
-    // La charla mantiene los movimientos rápidos. La espera se dibuja a 30 fps.
-    if (!stage.speaking && !stage.asideSpeaking && t-lastFrame < 1/30) return;
+    const dt = Math.min(.1,t-lastFrame);
+    // La charla y el bolillero mantienen los movimientos rápidos. La espera se dibuja a 30 fps.
+    const animating = cameraMoving || bolillero.busy;
+    if (!stage.speaking && !stage.asideSpeaking && !animating && t-lastFrame < 1/30) return;
     const gazeBlend = reduce.matches ? 1 : 1-Math.exp(-Math.min(t-lastFrame,.12)*8);
     lastFrame = t;
+    if (bolillero.root.parent) bolillero.update(dt);
+    cameraMoving = updateCamera(dt);
     if (currentVenue !== stage.venue) {
       if (currentVenue >= 0) world.remove(rooms[currentVenue]);
       currentVenue = stage.venue;
@@ -451,9 +498,13 @@ if (renderer) {
       body.position.y = 1.22+.019*idle;
       body.rotation.x = active ? -.065 : .015*idle;
       const target = active ? (stage.aside >= 0 ? stage.aside : stage.lookAt) : aside ? stage.active : stage.aside >= 0 ? stage.aside : stage.active;
-      const gaze = target < 0 ? .04*idle : T.MathUtils.clamp((seatPositions[target]-seatPositions[i])*.17,-.63,.63);
+      // Mientras gira el bolillero, toda la mesa lo mira.
+      const watching = bolillero.watching && Boolean(bolillero.root.parent);
+      const gaze = watching ? T.MathUtils.clamp(-seatPositions[i]*.2,-.63,.63) :
+        target < 0 ? .04*idle : T.MathUtils.clamp((seatPositions[target]-seatPositions[i])*.17,-.63,.63);
       head.rotation.y = T.MathUtils.lerp(head.rotation.y,gaze-body.parent.rotation.y,gazeBlend);
-      head.rotation.x = .035*idle + (reduce.matches ? 0 : .09*gesture-.11*emphasis);
+      lean[id] = T.MathUtils.lerp(lean[id],watching ? .17 : 0,gazeBlend);
+      head.rotation.x = .035*idle + lean[id] + (reduce.matches ? 0 : .09*gesture-.11*emphasis);
       head.rotation.z = gesture*(ch.type === 'De cero' ? .13 : .05);
       const level = talking && !aside ? stage.voiceLevel() : null;
       const open = talking ? .026 + (level ?? Math.abs(Math.sin(t*22)))*.061 : .019;

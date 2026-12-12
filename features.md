@@ -21,7 +21,9 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ Elegir el perfil de voz e IA, con el detalle de cada pieza y los datos que salen de la computadora
 - ✅ Elegir qué practicar en **Temas**: las unidades, si los apuntes tienen títulos (`# …`, `Unidad 2…`, `Tema 3…`), o cada tema. Por defecto, todo el material.
 - ✅ Recordar los últimos apuntes en el navegador para seguir la próxima vez. **Borrar** elimina lo guardado.
-- ✅ Elegir el modo de sesión: aprender, practicar, rendir o concurso (ver punto 4). El navegador lo recuerda.
+- ✅ Materias: cada una con sus apuntes, la fecha del examen, el progreso por tema y el historial. Se crean, se renombran y se borran en **Tu materia**. Lo guardado antes pasa a ser la primera materia, y **Usar ejemplo** no pisa los apuntes de otra.
+- ✅ Fecha del examen con cuenta regresiva: acota los repasos para llegar a la víspera con todo repasado
+- ✅ Elegir el modo de sesión: aprender, practicar, rendir, concurso o bolillero (ver punto 4). El navegador lo recuerda.
 - ⬜ Configurar cuántos turnos tiene cada personaje
 
 ## 2. Personajes
@@ -43,7 +45,8 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 - ✅ Dictado con la API del navegador (Web Speech) en el perfil Demo y como respaldo. El audio va al proveedor del navegador, no al backend.
 - 🟡 Modo vivo con OpenAI Realtime: el modelo escucha el audio directamente y transcribe como subproducto
 - ✅ Grabar con `MediaRecorder`: **Hablar** empieza y **Terminar de hablar** envía el audio al backend. Corta solo a los 2 minutos.
-- ✅ Endpoint `POST /stt` que recibe el audio y devuelve texto en español. Usa la pregunta como contexto para la transcripción.
+- ✅ Endpoint `POST /stt` que recibe el audio y devuelve texto en español. Usa la pregunta como contexto para la transcripción; en la exposición del bolillero, el título y los temas de la bolilla.
+- ✅ Exposición larga: en el bolillero la grabación no se corta en las pausas y dura hasta 6 minutos; el dictado del navegador sigue de corrido. **Terminar la exposición** mientras grabás transcribe y entrega.
 - ✅ Proveedor **local**: faster-whisper en el servicio de Python (`WHISPER_MODEL`, `small` por defecto)
 - ✅ Proveedor **nube**: API de transcripción de OpenAI (`OPENAI_STT_MODEL`, `whisper-1` por defecto)
 - ✅ Mostrar la transcripción y permitir corregirla antes de enviarla
@@ -65,8 +68,9 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
   - **Practicar**: preguntas y repreguntas con pistas a pedido y una devolución por respuesta
   - **Rendir**: simulación de examen sin ayudas, con la devolución y una nota orientativa al final
   - **Concurso**: preguntas de cuatro opciones con un premio que llega a $1.000.000 y $25.000 asegurados. Comodines 50/50 y Qué dice la gente, **Me planto** con confirmación, teclas A a D y suspenso antes de revelar. La mesa se turna para conducir. Con IA (`/ai/quiz`), diez preguntas que arma quien conduce, con su personalidad, cada vez más difíciles y sin repetir; mientras pensás, ya pide la siguiente. Sin IA, salen de las líneas «Tema: definición» de los apuntes (hacen falta cuatro temas así). Al final, el premio, el repaso de cada pregunta y el progreso guardado.
+  - **Bolillero**: sacás una bolilla (una unidad de los apuntes, o temas agrupados si no hay títulos) de un bolillero 3D, o dos y elegís una. Preparación de 0, 1, 2 o 5 minutos con el programa de la bolilla. Exposición sin interrupciones, con reloj. Con IA, fase `exposición` en `/ai/turn`: evalúa contra la unidad entera y devuelve `covered`, un booleano por tema del programa; sin IA, cobertura por palabras clave. Quien preside repregunta sobre la exposición o un tema omitido, y cada rival pregunta por otro tema, primero lo omitido. Sin pistas, devolución al final y nota con la exposición valiendo doble.
 - ✅ Pistas a pedido en Aprender y Practicar: de la IA o, sin IA, con términos del fragmento que todavía no usaste
-- ✅ La voz en vivo sigue el modo elegido
+- ✅ La voz en vivo sigue el modo elegido (Aprender, Practicar o Rendir; el concurso y el bolillero son por texto)
 - ✅ En vivo, el micrófono se silencia 3 segundos cuando el profe empieza a hablar y la detección de turno espera a que termines la idea
 - ✅ Mientras leés una corrección, la mesa ya pide la pregunta siguiente
 - ⬜ Cantidad de turnos y flujo configurables (hoy está fijo en 2 por rival)
@@ -87,16 +91,19 @@ Un conjunto de personajes (avatares) para estudiar. Hablás por micrófono, el a
 
 ## 6. Evaluación y devolución
 
-- ✅ Revisión al final: explicación, pregunta, respuesta (y si usaste la pista), evaluación, extracto y fragmentos que consultó la mesa
+- ✅ Revisión al final: explicación, pregunta, respuesta (y si usaste la pista), evaluación, extracto y fragmentos que consultó la mesa. En el bolillero, la exposición con su duración y los temas de la bolilla que desarrollaste.
 - ✅ Devolución final en un solo documento con scroll: resumen, temas, sugerencias y cada respuesta con su evaluación
 - ✅ Devolución por respuesta: un comentario del personaje o, sin IA, la comparación con los apuntes. En Rendir llega al final.
 - ✅ Transcripción de la charla en modo vivo
 - ✅ Veredicto por respuesta: correcta, incompleta o incorrecta, el concepto que faltó y los criterios de la rúbrica que cumple. Sin IA, por coincidencia con las palabras del fragmento, y lo aclara.
 - ✅ Resumen final (`/ai/summary`): comentario de la mesa, temas dominados, temas para repasar y sugerencias. Sin IA, un resumen por reglas.
-- ✅ Nota orientativa en Rendir, calculada con los veredictos
+- ✅ Nota orientativa en Rendir y en el bolillero, calculada con los veredictos (en el bolillero, la exposición vale doble)
 - ⬜ Exportar la sesión (Markdown o PDF)
 - ✅ **Repasar lo que me costó**: una mesa nueva solo con los temas incompletos o incorrectos
-- 🟡 Progreso por tema, guardado en el navegador: la mesa siguiente empieza por lo que te costó y avisa «La última vez…». Falta un historial de sesiones para consultar.
+- ✅ Progreso por tema, guardado en el navegador por materia: la mesa siguiente empieza por lo que te costó y avisa «La última vez…»
+- ✅ Repetición espaciada (`web/repaso.js`): cada tema vuelve a 1, 3, 7… días si sale bien, al día siguiente si sale incompleto o mal, y nunca después de la víspera del examen. La devolución dice cuándo vuelve cada tema.
+- ✅ **Lo que toca hoy**: lo que vence más una cuota de temas nuevos repartida hasta el examen. Se elige en **Temas** o con **Practicar lo de hoy**.
+- ✅ Historial de sesiones por materia (las últimas 60), con modo, aciertos, nota, premio o bolilla, y los próximos días con cuántos temas vuelven cada uno
 
 ## 7. Configuración de modos
 
@@ -126,7 +133,7 @@ Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos.
 - ✅ Embeddings de Ollama (`bge-m3`) o de OpenAI (`text-embedding-3-small`), según el perfil
 - ✅ En cada turno, los seis fragmentos más parecidos al tema, la pregunta y la respuesta van al modelo como contexto
 - ✅ Respaldo: si el servicio local no responde, el navegador elige los fragmentos por palabras clave (`relatedNotes`)
-- 🟡 Apuntes persistentes: el navegador recuerda los últimos apuntes y el índice de los últimos diez se guarda en `ai-service/data/rag/`, pero no se agrupan por materia
+- ✅ Apuntes persistentes: el navegador guarda los apuntes de cada materia y el índice de los últimos diez se guarda en `ai-service/data/rag/`
 - ✅ Citar los fragmentos: la corrección muestra **Según tus apuntes**, plegado, y la revisión, los que consultó la mesa en cada respuesta
 - ⬜ Base vectorial persistente (Chroma o pgvector) para apuntes muy largos
 - ⬜ Usar la búsqueda en la voz en vivo, que hoy recibe hasta 48.000 caracteres de apuntes
@@ -146,7 +153,7 @@ Cada pieza (STT, LLM, TTS y RAG) tiene su proveedor y hay perfiles predefinidos.
 ## 10. Calidad y despliegue
 
 - ✅ Tests de la API con Vitest (proveedores simulados, perfiles, modos, flujo de turnos y endpoints) y del servicio local con pytest (motores y embeddings simulados, LangChain real)
-- ✅ Recorridos en el navegador con Playwright (`npm run test:web`): corrección con la fuente, repaso, progreso, apuntes guardados, unidades, nota de Rendir, corte por silencio con un micrófono simulado, voz por partes, devolución leída, pregunta pedida de antemano y el concurso (comodines, teclado, plantarse, lo asegurado y preguntas con IA, con su respaldo sin IA)
+- ✅ Recorridos en el navegador con Playwright (`npm run test:web`): corrección con la fuente, repaso, progreso, apuntes guardados, unidades, nota de Rendir, corte por silencio con un micrófono simulado, voz por partes, devolución leída, pregunta pedida de antemano, el concurso (comodines, teclado, plantarse, lo asegurado y preguntas con IA, con su respaldo sin IA), el bolillero (sorteo, dos bolillas, preparación, exposición con y sin IA, grabación larga y pantalla de teléfono) y el repaso (intervalos, fecha del examen, lo de hoy, historial, materias y la migración de lo guardado)
 - 🟡 Linter y formateador: oxlint y Prettier en la API; falta Ruff en Python
 - ⬜ CI en GitHub Actions
 - ⬜ Probar de punta a punta con los motores reales (Whisper, Piper, Edge TTS, Ollama y OpenAI). Los tests usan motores simulados; el RAG se probó con LangChain contra un servidor compatible con OpenAI simulado.

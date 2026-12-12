@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import { characterField, lenient, nonBlank } from '../common/schemas.js';
-import { modes } from '../oral/oral.schema.js';
+import { liveModes } from '../oral/oral.schema.js';
 
 export const liveContextSchema = z.object({
   character: characterField,
-  mode: z.enum(modes).default('practicar'),
+  /** El bolillero se rinde por texto: la voz en vivo no lo admite. */
+  mode: z.enum(liveModes).default('practicar'),
   notes: nonBlank(48_000),
   history: z
     .array(z.object({ speaker: lenient(60), text: lenient(600) }))

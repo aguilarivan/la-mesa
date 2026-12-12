@@ -44,7 +44,8 @@
       <div class="verdict" id="verdict" hidden><h2 id="failure-title">Desaprobado</h2></div>
     </section>
     <section class="panel" id="setup">
-      <div class="material-title"><h2>Material de estudio</h2></div>
+      <div class="material-title"><h2>Material de estudio</h2><button type="button" class="study-open" id="study-open" aria-haspopup="dialog" title="Materia, fecha del examen y repaso"><span id="study-name">Mis apuntes</span><small id="study-exam">Fecha del examen</small></button></div>
+      <p class="today-plan" id="today-plan" hidden><span id="today-text"></span> <button type="button" class="text-button" id="today-start">Practicar lo de hoy</button></p>
       <input type="file" id="file" accept=".pdf,.txt,.md,text/plain,application/pdf" hidden>
       <button type="button" class="upload" id="upload"><span class="upload-icon" id="upload-icon" aria-hidden="true">↥</span><span><strong id="file-label">Seleccionar archivo</strong><small id="file-hint">Arrastrá un PDF, TXT o Markdown · hasta 10 MB</small></span></button>
       <p class="sample-line" id="sample-line">¿No tenés apuntes a mano? <button type="button" class="secondary" id="sample">Usar ejemplo</button></p>
@@ -80,6 +81,7 @@
           <label><input type="radio" name="mode" value="practicar" checked>Practicar</label>
           <label><input type="radio" name="mode" value="rendir">Rendir</label>
           <label><input type="radio" name="mode" value="concurso">Concurso</label>
+          <label><input type="radio" name="mode" value="bolillero">Bolillero</label>
         </div>
         <p id="mode-detail" class="mode-detail"></p>
       </fieldset>
@@ -131,7 +133,7 @@
       <details id="source" class="source" hidden><summary>Según tus apuntes</summary><p id="source-text"></p></details>
       <div class="tools"><button class="text-button" id="repeat" type="button">♪ Escuchar de nuevo</button><button class="text-button" id="hint-button" type="button" aria-expanded="false" aria-controls="hint">Pista</button><button class="text-button" id="pass" type="button">Pasar</button></div>
       <p id="hint" class="hint" role="status" hidden></p>
-      <label for="answer" id="answer-label">Tu respuesta</label>
+      <div class="answer-head"><label for="answer" id="answer-label">Tu respuesta</label><span id="exposition-clock" class="exposition-clock" role="timer" hidden></span></div>
       <textarea id="answer" maxlength="2500" rows="5" placeholder="Escribí tu respuesta o respondé con el micrófono…"></textarea>
       <p class="status" id="exam-status" role="status"></p>
       <div class="actions" id="answer-actions"><button id="mic" class="secondary" type="button" aria-pressed="false" title="El navegador puede enviar el audio a su proveedor de dictado.">Dictar</button><button id="send" class="primary" type="button">Responder</button></div>
@@ -154,6 +156,33 @@
       </div>
       <p class="status" id="quiz-status" role="status"></p>
       <div class="actions" id="quiz-after" hidden><button id="quiz-next" class="primary" type="button">Siguiente pregunta</button></div>
+    </section>
+    <section class="panel bolillero" id="bolillero" hidden aria-label="Bolillero">
+      <div class="material-title"><p class="eyebrow" id="bolillero-eyebrow">BOLILLERO</p><button class="text-button" id="bolillero-exit" type="button">Salir</button></div>
+      <h2 id="bolillero-title">Girá el bolillero</h2>
+      <p class="muted" id="bolillero-detail"></p>
+      <div id="bolillero-drawn" class="bolillero-drawn" role="group" aria-label="Bolillas que salieron" hidden></div>
+      <div id="bolillero-prep" class="bolillero-prep" hidden>
+        <p class="prep-clock"><span>Preparación</span><strong id="prep-clock" role="timer">2:00</strong></p>
+        <p class="field-label">Programa de la bolilla</p>
+        <ul id="bolillero-topics" class="topic-chips" data-kind="program"></ul>
+      </div>
+      <details id="bolillero-program" class="source bolillero-program"><summary>Programa · <span id="bolillero-count"></span></summary><ol id="bolillero-list" class="bolillero-list"></ol></details>
+      <div id="bolillero-options" class="bolillero-options">
+        <label class="check"><input type="checkbox" id="bolillero-two"> Sacar dos y elegir una</label>
+        <label class="prep-select">Preparación <select id="bolillero-prep-time">
+          <option value="0">Sin tiempo</option>
+          <option value="60">1 minuto</option>
+          <option value="120" selected>2 minutos</option>
+          <option value="300">5 minutos</option>
+        </select></label>
+      </div>
+      <p class="status" id="bolillero-status" role="status"></p>
+      <div class="actions">
+        <button id="bolillero-skip" class="secondary" type="button" hidden>Saltar la animación</button>
+        <button id="bolillero-spin" class="primary" type="button">Girar el bolillero</button>
+        <button id="bolillero-expose" class="primary" type="button" hidden>Empezar a exponer</button>
+      </div>
     </section>
     <section class="panel live" id="live" hidden>
       <div class="material-title"><p class="eyebrow">VOZ EN VIVO</p><button id="end-live" type="button" class="text-button">Terminar</button></div>
@@ -218,11 +247,53 @@
 </main>
 <dialog id="material-dialog" aria-labelledby="material-dialog-title">
   <h2 id="material-dialog-title">Privacidad y datos guardados</h2>
-  <p class="voice-note">La Mesa guarda tus apuntes en este navegador cuando preparás una mesa. En voz en vivo, el proveedor recibe el material seleccionado y el audio después de iniciar la llamada.</p>
-  <p class="voice-note" id="saved" hidden>Tus apuntes y tu progreso se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
+  <p class="voice-note">La Mesa guarda tus apuntes en este navegador cuando preparás una mesa, separados por materia. En voz en vivo, el proveedor recibe el material seleccionado y el audio después de iniciar la llamada.</p>
+  <p class="voice-note" id="saved" hidden>Tus materias, con sus apuntes, su progreso, la fecha del examen y el historial, se guardan en este navegador. <button type="button" class="text-button" id="forget">Borrar del navegador</button></p>
   <p class="voice-note">La búsqueda guarda sus propios índices. <button type="button" class="text-button" id="clear-index">Borrar todos los índices locales</button></p>
   <p class="status" id="material-dialog-status" role="status"></p>
   <form method="dialog"><button class="primary">Listo</button></form>
+</dialog>
+<dialog id="study-dialog" class="study-dialog" aria-labelledby="study-dialog-title">
+  <h2 id="study-dialog-title">Tu materia</h2>
+  <div class="study-grid">
+    <div class="engine">
+      <label for="materia">Materia</label>
+      <select id="materia"></select>
+    </div>
+    <button id="materia-new" class="secondary" type="button">Nueva materia</button>
+    <div class="engine">
+      <label for="materia-name">Nombre</label>
+      <input id="materia-name" type="text" maxlength="60" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="engine">
+      <label for="exam-date">Fecha del examen</label>
+      <input id="exam-date" type="date">
+    </div>
+  </div>
+  <p id="exam-countdown" class="voice-note"></p>
+  <section class="study-section" aria-labelledby="study-today-title">
+    <h3 id="study-today-title">Hoy</h3>
+    <p id="study-today" class="voice-note"></p>
+    <ul id="study-today-list" class="topic-chips"></ul>
+    <button id="study-practice" class="primary" type="button">Practicar lo de hoy</button>
+  </section>
+  <section class="study-section" id="study-agenda-section" aria-labelledby="study-agenda-title">
+    <h3 id="study-agenda-title">Próximos días</h3>
+    <ol id="study-agenda" class="study-agenda"></ol>
+  </section>
+  <section class="study-section" id="study-topics-section" aria-labelledby="study-topics-title">
+    <h3 id="study-topics-title">Temas</h3>
+    <ul id="study-topics" class="study-topics"></ul>
+  </section>
+  <section class="study-section" id="study-history-section" aria-labelledby="study-history-title">
+    <h3 id="study-history-title">Historial</h3>
+    <ol id="study-history" class="study-history"></ol>
+  </section>
+  <p class="status" id="study-status" role="status"></p>
+  <form method="dialog" class="wizard-nav">
+    <button id="materia-delete" class="text-button" type="button">Borrar esta materia</button>
+    <button class="primary">Listo</button>
+  </form>
 </dialog>
 <dialog id="text-settings-dialog" aria-labelledby="text-settings-title">
   <h2 id="text-settings-title">Voz e IA por texto</h2>
