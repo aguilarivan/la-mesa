@@ -3,12 +3,15 @@ import type { Character } from '../characters/character.schema.js';
 import { CharactersService } from '../characters/characters.service.js';
 import { badRequest, upstreamFailed } from '../common/errors.js';
 import { SettingsService } from '../config/settings.service.js';
-import type { Mode } from '../oral/oral.schema.js';
+import type { LiveMode } from '../oral/oral.schema.js';
 import { OpenAiClient } from '../providers/openai.client.js';
 import type { LiveContext, LiveInput } from './live.schema.js';
 
 /** Cómo conduce la llamada el personaje en cada modo. */
-export function modeInstructions(character: Character, mode: Mode): string[] {
+export function modeInstructions(
+  character: Character,
+  mode: LiveMode,
+): string[] {
   const rubric = character.rubric.join('; ');
   if (mode === 'aprender') {
     return character.teaches

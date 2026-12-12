@@ -11,12 +11,22 @@ import {
  * aprender: el personaje presenta un fragmento y pregunta sobre él.
  * practicar: preguntas y repreguntas con pistas.
  * rendir: examen sin ayudas, con la devolución al final.
+ * bolillero: el estudiante saca una bolilla (una unidad), la expone sin
+ * interrupciones y la mesa repregunta. Sin ayudas, como rendir.
  */
-export const modes = ['aprender', 'practicar', 'rendir'] as const;
+export const liveModes = ['aprender', 'practicar', 'rendir'] as const;
+export type LiveMode = (typeof liveModes)[number];
+export const modes = [...liveModes, 'bolillero'] as const;
 export type Mode = (typeof modes)[number];
 const modeField = z.enum(modes).default('practicar');
 
-export const phases = ['apertura', 'repregunta', 'devolución'] as const;
+/** Exposición: en el bolillero, el estudiante desarrolla la unidad entera. */
+export const phases = [
+  'apertura',
+  'exposición',
+  'repregunta',
+  'devolución',
+] as const;
 export type Phase = (typeof phases)[number];
 
 export const verdicts = ['correcta', 'incompleta', 'incorrecta'] as const;
@@ -27,9 +37,12 @@ export const turnSchema = z.object({
   mode: modeField,
   phase: z.enum(phases),
   character: characterField,
-  /** El tema y el fragmento de los apuntes que se enseña o se pregunta. */
+  /**
+   * El tema y el fragmento de los apuntes que se enseña o se pregunta. En la
+   * exposición del bolillero, el título de la bolilla y la unidad entera.
+   */
   topic: clipped(160).default(''),
-  passage: clipped(1500).default(''),
+  passage: clipped(6000).default(''),
   notes: nonBlank(14_000),
   history: z
     .array(
@@ -42,7 +55,14 @@ export const turnSchema = z.object({
     .max(50)
     .transform((items) => items.slice(-8)),
   question: clipped(450),
-  answer: clipped(2500),
+  /** La respuesta; en la exposición del bolillero, la exposición completa. */
+  answer: clipped(6000),
+  /** Exposición: los temas de la bolilla, para marcar cuáles desarrolló. */
+  program: z
+    .array(lenient(160))
+    .max(60)
+    .default([])
+    .transform((items) => items.slice(0, 30)),
   /** Los apuntes indexados con /rag/index. Sin colección, se usa `notes`. */
   collection: z
     .string()

@@ -342,6 +342,54 @@ describe('POST /ai/turn', () => {
     );
   });
 
+  it('en el bolillero evalúa la exposición y marca los temas', async () => {
+    await start({ OPENAI_API_KEY: 'sk-test' }, () =>
+      json({
+        choices: [
+          {
+            message: {
+              content: JSON.stringify({
+                evaluation: {
+                  verdict: 'incompleta',
+                  missing: 'la capacidad',
+                  criteria: [true, false, true],
+                },
+                feedback: 'Desarrollaste la definición.',
+                covered: [true, false],
+                question: '¿Y la capacidad?',
+              }),
+            },
+          },
+        ],
+      }),
+    );
+    const response = await api()
+      .post('/ai/turn')
+      .send(
+        turn({
+          profile: 'nube',
+          mode: 'bolillero',
+          phase: 'exposición',
+          topic: 'Bolilla 1: Memoria',
+          passage: 'Memoria de trabajo: dura poco. Capacidad limitada.',
+          answer: 'La memoria de trabajo dura poco. '.repeat(100),
+          program: ['Memoria de trabajo', 'Capacidad'],
+        }),
+      );
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      question: '¿Y la capacidad?',
+      hint: '',
+      covered: [true, false],
+      evaluation: { verdict: 'incompleta' },
+    });
+    const sent = JSON.parse(http.calls[0].init.body as string);
+    expect(JSON.parse(sent.messages[1].content)).toMatchObject({
+      phase: 'exposición',
+      program: ['Memoria de trabajo', 'Capacidad'],
+    });
+  });
+
   it('rechaza datos inválidos', async () => {
     await start();
     for (const changes of [{ phase: 'cualquiera' }, { mode: 'dormir' }]) {
@@ -793,6 +841,17 @@ describe('POST /ai/live/gemini', () => {
       Date.parse(tokenRequest.expireTime),
     );
     expect(http.calls[0].init.body).not.toContain(context.notes);
+  });
+
+  it('no ofrece el bolillero por voz en vivo', async () => {
+    await start({ GEMINI_API_KEY: 'clave-ficticia' }, () =>
+      json({ name: 'auth_tokens/sesion' }),
+    );
+    await api()
+      .post('/ai/live/gemini')
+      .send({ ...context, mode: 'bolillero' })
+      .expect(400);
+    expect(http.calls).toHaveLength(0);
   });
 
   it('explica que el proyecto agotó la cuota', async () => {

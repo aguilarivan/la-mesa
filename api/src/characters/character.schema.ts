@@ -19,6 +19,10 @@ export const characterSchema = z.object({
   /** Sin IA: repregunta, con {tema}. Con {termino} si los apuntes tienen uno que faltó. */
   followUp: z.string(),
   followUpTerm: z.string().optional(),
+  /** Bolillero, sin IA: cómo le da la palabra, con {numero} y {bolilla}. */
+  expose: z.string(),
+  /** Bolillero, sin IA: la repregunta sobre un tema que no expuso, con {tema}. */
+  omitted: z.string(),
   /** Cómo habla: la IA imita el tono y, sin IA, las muletillas abren sus repreguntas. */
   speech: z.object({
     /** Su manera de hablar: ritmo, registro, actitud. */

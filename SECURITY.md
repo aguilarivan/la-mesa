@@ -16,7 +16,7 @@ El servicio local en Python también escucha solo en `127.0.0.1`, acepta solo es
 
 La búsqueda en los apuntes guarda el texto y los embeddings de los últimos diez apuntes en `ai-service/data/rag/`, o en la carpeta de `RAG_DIR`, que Git ignora. Borrala si compartís la computadora, y no apuntes `RAG_DIR` a una carpeta sincronizada o compartida. LangChain no envía trazas a LangSmith aunque el entorno lo pida.
 
-El navegador guarda en su almacenamiento local (`localStorage`) tus últimos apuntes y cómo te fue en cada tema, para seguir donde dejaste. Eso no sale de tu computadora. Si la compartís, tocá **Borrar** en el paso de los apuntes.
+El navegador guarda en su almacenamiento local (`localStorage`) tus materias: los apuntes, la fecha del examen, cómo te fue en cada tema y el historial de mesas, para seguir donde dejaste. Eso no sale de tu computadora. Si la compartís, tocá **Borrar del navegador** en **Privacidad y datos guardados**.
 
 Los PDFs se procesan localmente con Poppler. Mantené esa dependencia actualizada y usá documentos de origen confiable. Los modelos de Whisper y las voces de Piper se descargan de Hugging Face, y los modelos de Ollama, de su registro.
 

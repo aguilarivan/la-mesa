@@ -30,5 +30,8 @@ export const roster = cards.map(card=>({
   style:card.look.style,
   rate:card.voice.browser.rate,
   pitch:card.voice.browser.pitch,
-  ask:topic=>card.ask.replaceAll('{tema}',topic)
+  ask:topic=>card.ask.replaceAll('{tema}',topic),
+  // Bolillero: cómo da la palabra y cómo marca un tema que no apareció en la exposición.
+  expose:(number,title)=>card.expose.replaceAll('{numero}',String(number)).replaceAll('{bolilla}',title),
+  omitted:topic=>card.omitted.replaceAll('{tema}',topic)
 }));

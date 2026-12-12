@@ -656,7 +656,7 @@ dialog a { color: var(--gold); }
 /* Modo de la sesión */
 .modes{display:grid;gap:4px;min-width:0;margin:0;padding:0;border:0}
 .modes legend{margin-bottom:4px;padding:0;color:var(--muted);font-size:12px;font-weight:650}
-.mode-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.mode-options{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
 .mode-options label{position:relative;display:grid;place-items:center;padding:6px 4px;border:1px solid var(--line);border-radius:6px;background:#181512;color:var(--ink);font-size:13px;cursor:pointer}
 .mode-options input{position:absolute;opacity:0;pointer-events:none}
 .mode-options label:has(input:checked){border-color:var(--gold);color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
@@ -1140,4 +1140,112 @@ dialog > .voice-note, #live-dialog > form, #material-dialog > form { margin-top:
 @media (max-width: 480px) and (max-height: 650px) {
   .layout[data-setup=venue][data-stage=setup] { grid-template-rows: minmax(76px,.2fr) minmax(0,1fr); }
   .venue-panel .venues { grid-auto-rows: 36px; }
+}
+
+/* Cinco modos en una fila: en el celular, la letra se achica para que entren. */
+@media(max-width:480px){
+  .mode-options{gap:3px}
+  .mode-options label{padding-inline:1px;font-size:11.5px;letter-spacing:-.01em}
+}
+
+/* Materia: el nombre y la fecha del examen, a un toque del diálogo con el repaso. */
+#setup .material-title{flex-wrap:wrap;row-gap:4px}
+.study-open{display:grid;justify-items:end;gap:1px;max-width:58%;padding:4px 9px;border:1px solid #624b35;border-radius:7px;color:var(--ink);background:#241b13;text-align:end}
+.study-open:hover{border-color:var(--gold);background:#2f2318}
+.study-open span{max-width:100%;overflow:hidden;font:700 13px/1.15 var(--serif);text-overflow:ellipsis;white-space:nowrap}
+.study-open small{color:var(--gold);font-size:11px;font-weight:650;white-space:nowrap}
+.today-plan{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0;padding:6px 9px;border-inline-start:2px solid var(--gold);border-radius:0 6px 6px 0;background:#2a2117;color:#efdcbc;font-size:13px;line-height:1.35}
+.today-plan .text-button{padding:0;font-size:13px}
+/* En el celular, el título del panel se achica para que la materia entre en la misma fila. */
+@media(max-width:480px){
+  #setup .material-title h2{font-size:18px}
+  .study-open{max-width:52%;padding:3px 8px}
+  .study-open span{font-size:12px}
+  .study-open small{font-size:10.5px}
+}
+
+/* Exposición del bolillero: el reloj al lado de la etiqueta y más lugar para escribir. */
+.answer-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.exposition-clock{color:var(--gold);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(min-width:761px){#exam[data-exposition=true] textarea{min-height:120px}}
+#exam[data-exposition=true] h2{font-size:clamp(17px,3vh,25px)}
+
+/* El bolillero: el programa, las bolillas que salieron y la preparación. */
+.bolillero{display:flex;flex-direction:column;gap:clamp(6px,1.4vh,12px);overflow-y:auto}
+.bolillero h2{overflow-wrap:anywhere}
+/* Los botones del bolillero quedan siempre a la vista, como los de la preparación. */
+.bolillero .actions{position:sticky;bottom:calc(-1 * var(--pad));z-index:1;margin-top:auto;margin-bottom:calc(-1 * var(--pad));padding-block:6px var(--pad);background:var(--panel)}
+.bolillero .actions .primary{flex:1}
+.bolillero-program{margin:0}
+.bolillero-list{display:grid;gap:3px;max-height:28vh;margin:6px 0 0;padding:0;overflow-y:auto;list-style:none}
+.bolillero-list li{display:flex;align-items:baseline;gap:8px;padding:3px 0;color:#e6d9c2;font-size:13px;line-height:1.3}
+.bolillero-list b{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7e6,#e9d6b0 60%,#c9ad7c);color:#6b1f1a;font:700 11px/1 var(--serif)}
+.bolillero-options{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 14px;color:var(--ink);font-size:13px}
+.bolillero-options .check{display:flex;align-items:center;gap:7px;cursor:pointer}
+.bolillero-options input{margin:0;accent-color:var(--gold)}
+.prep-select{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12px;font-weight:650}
+.prep-select select{min-height:30px;padding:3px 8px;border:1px solid #6b533b;border-radius:6px;color:var(--ink);background:var(--field);font:inherit;font-size:13px}
+.bolillero-drawn{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px}
+.bolilla-card{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid #6b533b;border-radius:10px;color:var(--ink);background:#201811;text-align:left}
+button.bolilla-card:hover{border-color:var(--gold);background:#2b2016}
+.bolilla-card strong{display:block;color:var(--gold);font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.bolilla-card small{display:block;margin-top:2px;font:400 clamp(16px,2.6vh,21px)/1.2 var(--serif);color:var(--ink);overflow-wrap:anywhere}
+.bolilla-ball{flex:none;display:grid;place-items:center;width:54px;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 34% 28%,#fffaf0,#efdfbf 48%,#c8a874 100%);box-shadow:inset -4px -6px 10px #7a5a2c55,0 6px 14px #0007;color:#6b1f1a;font:700 25px/1 var(--serif);animation:bolilla-pop .5s cubic-bezier(.2,.9,.3,1.3) both}
+@keyframes bolilla-pop{from{transform:translateY(-14px) scale(.6);opacity:0}to{transform:none;opacity:1}}
+.bolillero-prep{display:grid;gap:5px}
+.prep-clock{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0;color:var(--muted);font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
+.prep-clock strong{color:var(--gold);font:700 clamp(26px,5vh,40px)/1 var(--serif);font-variant-numeric:tabular-nums;letter-spacing:0}
+.bolillero-prep .field-label{margin:4px 0 0}
+.bolillero-prep .topic-chips,.study-section .topic-chips{margin:0;padding:0;list-style:none}
+.bolillero-prep .topic-chips li{padding:2px 9px;border:1px solid;border-radius:20px;font-size:12px;line-height:1.5}
+.topic-chips[data-kind=program] li{border-color:#6b533b;background:#231c14;color:#e6d9c2}
+@media(prefers-reduced-motion:reduce){.bolilla-ball{animation:none}}
+@media(max-width:760px){
+  .layout[data-stage=bolillero]{grid-template-rows:minmax(120px,.8fr) minmax(0,1fr)}
+  .bolilla-ball{width:44px;font-size:21px}
+}
+
+/* Devolución: la cobertura de la exposición y cuándo vuelve cada tema. */
+.review-coverage{margin-top:2px}
+.review h4 + .review-coverage{margin-top:0}
+.topic-chips[data-kind=when] li{border-color:#5c5a7e;background:#1c1b2b;color:#d5d2f2}
+.topic-chips[data-kind=when] b{font-weight:700;color:#efedff}
+
+/* Diálogo de la materia: fecha del examen, lo de hoy, los próximos días, los temas y el historial. */
+.study-dialog{width:min(520px,calc(100% - 24px));overflow-y:auto}
+.study-dialog h3{margin:0 0 6px;color:var(--gold);font:700 15px/1.2 var(--serif)}
+.study-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 10px;margin-top:12px}
+#materia-new{min-height:31px}
+#materia-name,#exam-date{width:100%;min-width:0;min-height:31px;padding:4px 9px;border:1px solid #6b533b;border-radius:6px;color:var(--ink);background:var(--field);font:inherit;font-size:13px}
+#materia,#exam-date{color-scheme:dark}
+#exam-countdown{margin-top:8px;color:#efdcbc}
+.study-section{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.study-section .topic-chips{margin:7px 0}
+.study-section .topic-chips li{padding:2px 9px;border:1px solid;border-radius:20px;font-size:12px;line-height:1.5}
+.topic-chips li[data-kind=weak]{border-color:#8f6d3a;background:#2b2111;color:#f1d39a}
+.topic-chips li[data-kind=new]{border-color:#5d7f65;background:#13221a;color:#bfe3c7}
+#study-practice{margin-top:2px}
+.study-agenda{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:0;padding:0;list-style:none}
+.study-agenda li{position:relative;display:grid;grid-template-rows:46px auto;justify-items:center;gap:3px;color:var(--muted);font-size:10.5px}
+.study-agenda li::before{content:"";grid-row:1;align-self:end;width:100%;height:calc(4px + 42px*var(--load,0));border-radius:4px 4px 2px 2px;background:linear-gradient(#f2ca90,#a87945)}
+.study-agenda b{position:absolute;top:0;inset-inline:0;color:var(--ink);font-size:11px;text-align:center}
+.study-agenda span{grid-row:2}
+.study-agenda li[data-exam]{color:#ffb8a6;font-weight:750}
+.study-agenda li[data-exam]::before{background:linear-gradient(#f0a08b,#b3503f)}
+.study-topics{display:grid;gap:3px;max-height:30vh;margin:0;padding:0;overflow-y:auto;list-style:none}
+.study-topics li{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:4px 8px;border-radius:6px;background:#1f1a13;font-size:13px}
+.study-topics span{min-width:0;overflow-wrap:anywhere}
+.study-topics small{flex:none;color:var(--muted);font-size:11.5px}
+.study-topics li[data-state=due] small{color:#f1d39a;font-weight:700}
+.study-topics li[data-state=new] small{color:#bfe3c7}
+.study-topics li[data-verdict=incorrecta],.study-topics li[data-verdict="sin respuesta"]{box-shadow:inset 2px 0 #c07a63}
+.study-topics li[data-verdict=incompleta]{box-shadow:inset 2px 0 #c9a25b}
+.study-topics li[data-verdict=correcta]{box-shadow:inset 2px 0 #5d7f65}
+.study-history{display:grid;gap:4px;margin:0;padding:0;list-style:none}
+.study-history li{color:#e6d9c2;font-size:12.5px;line-height:1.35}
+.study-dialog .wizard-nav{margin-top:14px}
+#materia-delete{color:#f0b7a4;text-align:start}
+@media(max-width:480px){
+  .study-dialog{padding:16px}
+  .study-grid{grid-template-columns:minmax(0,1fr)}
 }

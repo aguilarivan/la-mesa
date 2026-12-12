@@ -7,10 +7,14 @@ import { example, demoCast, demoLines, sideRemarks } from './demo-content.js';
 import { classifyAnswer, insultEvidence, examinerClosedForDisrespect, addressedExaminer, stuckLimit, closingLines, answerPressure, correctionPressure, hedgesAnswer, vegaRebuke } from './exam-outcome.js';
 import { prizes, money, spokenMoney, ladder, winnings, localQuestions, arrange, fiftyFifty, audience } from './quiz.js';
 import { setupSettings } from './settings.js';
+import { words } from './text.js';
+import { program, draw as drawBolillas, unitSource, coverage, expositionVerdict, listTopics, clockText } from './bolillero.js';
+import * as repaso from './repaso.js';
+import * as materias from './materias.js';
 
 export const stage = { seats:[], venue:0, active:-1, lookAt:-1, aside:-1, asideSpeaking:false, speaking:false, beat:0, voiceLevel:()=>liveCall?.voiceLevel() };
 let liveCall, liveNotes = '', liveHistory = [], liveFeedbackRequested = false, liveGuest, guestTimer, studentAwaitingTeacher = false;
-let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false, micMeterTimer;
+let liveReview = [], liveCaptionBuffer = '', awaitingLiveFeedback = false, micMeterTimer, liveStarted = 0;
 let asideTurn = 0, asideTimer, queuedAside, queuedRebuke = false, interimInsult = '', tension = 0;
 const asideAudio = new Audio();
 const vegaStyle = [
@@ -20,8 +24,6 @@ const vegaStyle = [
 ].join(' ');
 const $ = id=>document.getElementById(id);
 $('title').tabIndex = -1;
-const ignored = new Set('para como sobre donde esta este cada desde siempre porque entre durante puede pueden cuando ejemplo mismo otros otra algunas'.split(' '));
-const words = text => (text.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').match(/\p{L}{4,}/gu) || []).filter(w=>!ignored.has(w));
 // Títulos de unidad: «# La memoria», «Unidad 2: La memoria», «Tema IV»…
 const heading = /^(?:#{1,3}\s+(.{2,80})|((?:unidad|tema|cap[ií]tulo|bolilla|m[oó]dulo|parte)\s+[\dIVXLC]+\b[^.]{0,70}))$/i;
 function extract(text) {
@@ -51,6 +53,12 @@ let speech = null, summaryVersion = 0;
 // Colección de apuntes del oral en curso.
 let collection = null, ragFailed = false, examLaunchVersion = 0;
 let recordingRequest = 0;
+// En la exposición, «Terminar la exposición» mientras grabás espera la transcripción y entrega.
+let finishSpeaking = false;
+// La exposición se mide desde que la presidencia te da la palabra.
+let expositionStart = 0, expositionTimer;
+// La exposición dura más que una respuesta: hasta seis minutos de grabación, sin corte por silencio.
+const EXPOSITION_SECONDS = 360;
 const modes = {
   aprender:{
     detail:'Te presentan un fragmento de tus apuntes y te preguntan sobre él. Los que no enseñan te piden que se lo expliques.',
@@ -69,30 +77,29 @@ const modes = {
   },
   concurso:{
     detail:'Hasta diez preguntas de cuatro opciones, con un premio que llega al millón. Tenés un 50/50 y Qué dice la gente. Si errás, te llevás lo asegurado.'
+  },
+  bolillero:{
+    detail:'Sacás una bolilla del programa, te preparás y la exponés sin interrupciones. Después la mesa repregunta. Sin ayudas: la nota llega al final.',
+    exam:['Estás rindiendo','Exponé la bolilla y respondé las repreguntas. La devolución llega al final.','EXAMEN EN CURSO'],
+    results:['La mesa terminó','Esta es la devolución de tu examen.','EXAMEN FINALIZADO','DEVOLUCIÓN DEL BOLILLERO','Terminaste el examen']
   }
 };
-// Lo que queda guardado en este navegador, sin cuentas: los apuntes y cómo te fue en cada tema.
-const notesKey = 'la-mesa:apuntes', progressKey = 'la-mesa:progreso';
-function readSaved(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key));
-  } catch {
-    return null;
-  }
-}
-function save(key,value) {
-  try {
-    localStorage.setItem(key,JSON.stringify(value));
-  } catch {
-    // Sin lugar en el navegador: no se recuerda, pero el oral sigue igual.
-  }
-  renderSaved();
-}
-// Tema → {verdict, at}: el peor veredicto de la última mesa en la que salió.
-let progress = readSaved(progressKey) || {};
-const pastOf = source=>progress[source.topic.toLowerCase()];
+const modeNames = {aprender:'Aprender',practicar:'Practicar',rendir:'Rendir',concurso:'Concurso',bolillero:'Bolillero'};
+// Rendir y el bolillero son exámenes: sin pistas y con la devolución al final.
+const examMode = ()=>mode === 'rendir' || mode === 'bolillero';
+const count = (n,one,many)=>n+' '+(n === 1 ? one : many);
+// Lo que queda guardado en este navegador, sin cuentas: cada materia con sus apuntes, la
+// fecha del examen, cómo te fue en cada tema y las mesas que hiciste.
+let materia = materias.open();
+// Tema → {verdict, at, due…}: el peor veredicto de la última mesa en la que salió y cuándo vuelve.
+let progress = materias.progress(materia.id);
+const topicKey = source=>source.topic.toLowerCase();
+const pastOf = source=>progress[topicKey(source)];
 const isWeak = source=>Boolean(pastOf(source)) && pastOf(source).verdict !== 'correcta';
+const examDay = ()=>repaso.parseDay(materia.exam);
 let weakTopics = [];
+// Si el próximo paso de Modo y sala tiene que elegir «Lo que toca hoy».
+let focusToday = false;
 let mode = localStorage.getItem('la-mesa:modo');
 if (!modes[mode]) mode = 'practicar';
 let loadingMaterial = false, setupStep = 'material', previewId = -1;
@@ -208,16 +215,17 @@ function liveProviders() {
   ].filter(provider=>provider.available);
 }
 function updateMode() {
-  const quiz = mode === 'concurso';
+  const quiz = mode === 'concurso', bolillero = mode === 'bolillero';
   const providers = liveProviders();
-  const live = providers.length > 0 && !quiz;
-  $('start-live').disabled = quiz;
+  const live = providers.length > 0 && !quiz && !bolillero;
+  $('start-live').disabled = quiz || bolillero;
   $('start-live').classList.toggle('primary',live);
   $('start-live').classList.toggle('secondary',!live);
   $('start').classList.toggle('primary',!live);
   $('start').classList.toggle('secondary',live);
-  $('start').textContent = quiz ? 'Empezar el concurso' : 'Practicar por texto';
+  $('start').textContent = quiz ? 'Empezar el concurso' : bolillero ? 'Ir al bolillero' : 'Practicar por texto';
   $('live-availability').textContent = quiz ? 'El concurso se juega tocando las opciones: la voz en vivo no aplica.' :
+    bolillero ? 'El bolillero se rinde por texto o con el micrófono: la voz en vivo no aplica.' :
     live ? 'La voz en vivo está disponible con '+providers.map(provider=>provider.label).join(' y ')+'.' :
     'Podés conectar Gemini en Voz en vivo. Para usar OpenAI Realtime, cargá tu clave de OpenAI en Configuración.';
   const label = (currentProfile()?.label || 'Demo sin IA').toUpperCase();
@@ -236,12 +244,23 @@ function renderMode() {
   $('mode-detail').textContent = modes[mode].detail;
   updateMode();
 }
+/** Cambia el modo elegido, como si se tocara su opción. */
+function setMode(value) {
+  mode = value;
+  localStorage.setItem('la-mesa:modo',mode);
+  renderMode();
+}
 document.querySelectorAll('input[name=mode]').forEach(input=>{
   input.onchange = ()=>{
     examLaunchVersion++;
     mode = input.value;
     localStorage.setItem('la-mesa:modo',mode);
     renderMode();
+    if (setupStep === 'venue') {
+      renderFocus();
+      renderPast();
+    }
+    syncBolillero();
   };
 });
 function setBusy(value,message = '') {
@@ -418,25 +437,42 @@ function setStep(name,{focus=true}={}) {
     renderFocus();
     renderPast();
   }
+  if (name === 'material') renderMateria();
+  syncBolillero();
 }
-// Para practicar una parte: las unidades, si los apuntes tienen títulos, o si no los temas.
+// «Lo que toca hoy», entre los Temas: lo que vence y la cuota de nuevos.
+const todayValue = '__hoy';
+// El plan del día aparece cuando la materia ya tiene progreso o fecha de examen.
+const planning = ()=>Object.keys(progress).length > 0 || examDay() !== null;
+function todayPlan(pool = sources) {
+  const plan = repaso.plan(pool,progress,topicKey,{exam:examDay()});
+  return {...plan,pool:[...plan.review,...plan.fresh]};
+}
+// Para practicar una parte: lo que toca hoy, las unidades si los apuntes tienen títulos, o si no los temas.
+// En el bolillero entra todo el programa.
 function renderFocus() {
   const sections = [...new Set(sources.map(source=>source.section).filter(Boolean))];
   const by = sections.length > 1 ? 'section' : 'topic';
   const names = by === 'section' ? sections : sources.length > 1 ? sources.map(source=>source.topic) : [];
-  const chosen = $('focus').value;
-  $('focus').replaceChildren(new Option('Todo el material',''),...names.map(name=>new Option(name,name)));
-  $('focus').value = names.includes(chosen) ? chosen : '';
+  const today = planning() ? todayPlan().pool : [];
+  const chosen = focusToday && today.length ? todayValue : $('focus').value;
+  focusToday = false;
+  $('focus').replaceChildren(new Option('Todo el material',''),
+    ...(today.length ? [new Option('Lo que toca hoy · '+count(today.length,'tema','temas'),todayValue)] : []),
+    ...names.map(name=>new Option(name,name)));
+  $('focus').value = names.includes(chosen) || (chosen === todayValue && today.length) ? chosen : '';
   $('focus').dataset.by = by;
-  $('focus-field').hidden = !names.length;
+  $('focus-field').hidden = mode === 'bolillero' || (!names.length && !today.length);
 }
 function focusPool() {
   const chosen = $('focus').value;
+  if (chosen === todayValue) return todayPlan().pool;
   return chosen ? sources.filter(source=>source[$('focus').dataset.by] === chosen) : sources;
 }
 const pastText = {incompleta:'te salió incompleta',incorrecta:'te salió mal','sin respuesta':'quedó sin responder'};
 function renderPast() {
-  const weak = focusPool().filter(isWeak);
+  // El bolillero no elige por lo que costó: sale cualquier bolilla.
+  const weak = mode === 'bolillero' ? [] : focusPool().filter(isWeak);
   $('past').hidden = !weak.length;
   if (!weak.length) return;
   const [first,second] = weak;
@@ -448,16 +484,8 @@ $('focus').onchange = ()=>{
   examLaunchVersion++;
   renderPast();
 };
-/** Primero lo que te costó, después lo que nunca te preguntaron y al final lo que ya sabías, desde lo más viejo. */
-function prioritize(pool) {
-  const rank = source=>{
-    const past = pastOf(source);
-    return !past ? [1,0] : past.verdict === 'correcta' ? [2,past.at] : [0,0];
-  };
-  return pool.map((source,i)=>({source,i,rank:rank(source)}))
-    .sort((a,b)=>a.rank[0]-b.rank[0] || a.rank[1]-b.rank[1] || a.i-b.i)
-    .map(({source})=>source);
-}
+/** Primero lo que te costó, después lo que toca repasar, lo nuevo y al final lo que todavía no vence. */
+const prioritize = pool=>repaso.order(pool,progress,topicKey);
 function renderVenues() {
   const chosen = venues[stage.venue];
   $('venues').replaceChildren(...venues.map((venue,i)=>{
@@ -486,9 +514,11 @@ function show(name,title,subtitle,status) {
     clearTimeout(micMeterTimer);
     stopAside();
   }
-  for (const id of ['demo','exam','live','quiz','failure','results']) {
+  if (name !== 'exam') clearTimeout(expositionTimer);
+  if (name !== 'bolillero') clearTimeout(bolillero?.prepTimer);
+  for (const id of ['demo','exam','live','quiz','bolillero','failure','results']) {
     $(id).hidden = id !== name;
-    $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && ['live','demo','quiz'].includes(name)) || (id === 'results' && name === 'failure'));
+    $('step-'+id)?.classList.toggle('current',id === name || (id === 'exam' && ['live','demo','quiz','bolillero'].includes(name)) || (id === 'results' && name === 'failure'));
   }
   $('step-setup').classList.toggle('current',name==='setup');
   $('layout').dataset.stage = name;
@@ -503,6 +533,7 @@ function show(name,title,subtitle,status) {
     titleText(title,subtitle);
   }
   renderCast();
+  syncBolillero();
 }
 function stopClip() {
   clipVersion++;
@@ -742,23 +773,26 @@ function examStep(step) {
   $('source').hidden = true;
   for (const id of ['answer-label','answer','answer-actions','pass']) $(id).hidden = feedback;
   $('feedback-actions').hidden = !feedback;
-  $('hint-button').hidden = feedback || mode === 'rendir';
+  $('exposition-clock').hidden = feedback || !questions[turn]?.exposition;
+  $('hint-button').hidden = feedback || examMode();
   $('hint').hidden = true;
   $('hint-button').setAttribute('aria-expanded','false');
 }
 function openTurn() {
-  const {ch,question,slot,followUp,explanation,assessment} = questions[turn];
+  const {ch,question,slot,followUp,explanation,assessment,exposition} = questions[turn];
   const reaction = followUp ? questions[turn].reaction : questions[turn].stall;
+  setExposition(Boolean(exposition));
   examStep('answer');
   stage.active = slot;
-  const role = followUp ? 'Repregunta' : explanation ? (ch.teaches ? 'Explica' : 'Te consulta') : ch.type;
+  const role = exposition ? 'Preside la mesa' : followUp ? 'Repregunta' : explanation ? (ch.teaches ? 'Explica' : 'Te consulta') : ch.type;
   $('speaker').textContent = ch.name + ' · ' + role;
   $('question').textContent = question;
-  $('round-label').textContent = 'PREGUNTA '+(turn+1)+' / '+questions.length;
-  $('scene-caption').textContent = ch.name + ' tiene la palabra.';
+  $('round-label').textContent = exposition ? 'EXPOSICIÓN' : 'PREGUNTA '+(turn+1)+' / '+questions.length;
+  $('scene-caption').textContent = exposition ? 'La mesa te escucha.' : ch.name + ' tiene la palabra.';
   $('answer').value = '';
   $('exam-status').textContent = '';
-  renderAssessment(mode === 'rendir' ? null : assessment);
+  if (exposition) startExpositionClock();
+  renderAssessment(examMode() ? null : assessment);
   $('reaction').hidden = !reaction;
   $('reaction').textContent = reaction || '';
   $('explanation').hidden = !explanation;
@@ -793,6 +827,7 @@ function showFeedback(item,answer) {
   if (next) next.opening ||= requestTurn(next,'apertura');
 }
 function stopMic() {
+  finishSpeaking = false;
   recordingRequest++;
   recorder.cancel();
   $('mic').disabled = busy;
@@ -908,13 +943,28 @@ $('retry-exam').onclick = ()=>{
   $(id).click();
 };
 const score = {correcta:1,incompleta:.5,incorrecta:0,'sin respuesta':0};
+const bad = verdict=>verdict === 'incorrecta' || verdict === 'sin respuesta';
+/**
+ * Cada respuesta con su tema. La exposición del bolillero cuenta para cada tema de la
+ * bolilla: lo que no apareció queda, como mucho, incompleto. Una repregunta sobre la
+ * bolilla entera no es de un tema.
+ */
+function topicVerdicts(done) {
+  return done.flatMap(({item,answer})=>{
+    const {verdict} = answer.evaluation;
+    if (item.exposition) return item.source.unit.sources.map((source,i)=>({
+      source,verdict:answer.covered?.[i] || bad(verdict) ? verdict : 'incompleta',missing:''
+    }));
+    return item.source.unit ? [] : [{source:item.source,verdict,missing:answer.evaluation.missing}];
+  });
+}
 function topicResults(done) {
   const topics = new Map();
-  for (const {item,answer} of done) {
-    const entry = topics.get(item.source.topic) || {topic:item.source.topic,ok:true,missing:new Set()};
-    if (answer.evaluation.verdict !== 'correcta') entry.ok = false;
-    if (answer.evaluation.missing) entry.missing.add(answer.evaluation.missing);
-    topics.set(item.source.topic,entry);
+  for (const {source,verdict,missing} of topicVerdicts(done)) {
+    const entry = topics.get(source.topic) || {topic:source.topic,ok:true,missing:new Set()};
+    if (verdict !== 'correcta') entry.ok = false;
+    if (missing) entry.missing.add(missing);
+    topics.set(source.topic,entry);
   }
   return [...topics.values()];
 }
@@ -945,7 +995,7 @@ async function requestSummary(done) {
   }
 }
 // La devolución va completa en un solo recorrido: primero el resumen, después cada pregunta.
-function reviewSummary({comment,suggestions},topics) {
+function reviewSummary({comment,suggestions},topics,returns = []) {
   const section = node('section');
   section.className = 'review-summary';
   section.append(node('h3','Comentario de la mesa'),node('p',comment));
@@ -972,7 +1022,27 @@ function reviewSummary({comment,suggestions},topics) {
     list.append(...suggestions.map(item=>node('li',item)));
     section.append(node('h4','Sugerencias'),list);
   }
+  // El repaso espaciado a la vista: cuándo vuelve a salir cada tema.
+  if (returns.length) {
+    const list = node('ul');
+    list.className = 'topic-chips';
+    list.dataset.kind = 'when';
+    list.append(...returns.map(({topic,when})=>{
+      const chip = node('li',topic+' · ');
+      chip.append(node('b',when));
+      return chip;
+    }));
+    section.append(node('h4','Cuándo vuelve cada tema'),list);
+  }
   return section;
+}
+/** Para la devolución: cuándo vuelve cada tema, después de guardar el progreso. */
+function returnsOf(topics) {
+  const day = repaso.dayOf();
+  return topics.slice(0,8).map(({topic})=>{
+    const due = repaso.normalize(progress[topic.toLowerCase()])?.due;
+    return {topic,when:due === undefined ? '' : repaso.whenLabel(due,day)};
+  }).filter(({when})=>when);
 }
 function reviewAnswer({item,answer},index) {
   const {evaluation} = answer;
@@ -982,7 +1052,7 @@ function reviewAnswer({item,answer},index) {
   const chip = node('span',verdictLabel(evaluation));
   chip.className = 'verdict-chip';
   chip.dataset.verdict = evaluation.verdict;
-  header.append(node('span',String(index+1)),node('strong',item.ch.name),chip);
+  header.append(node('span',String(index+1)),node('strong',item.ch.name+(item.exposition ? ' · Exposición' : '')),chip);
   header.firstChild.className = 'review-number';
   card.append(header);
   if (item.explanation) {
@@ -995,7 +1065,8 @@ function reviewAnswer({item,answer},index) {
   card.append(question);
   const reply = node('div');
   reply.className = 'review-answer';
-  reply.append(node('span','Tu respuesta'+(answer.usedHint ? ' · con pista' : '')),node('p',answer.value || 'Sin respuesta.'));
+  reply.append(node('span',(item.exposition ? 'Tu exposición' : 'Tu respuesta')+(answer.usedHint ? ' · con pista' : '')+
+    (item.exposition && answer.seconds ? ' · '+clockText(answer.seconds) : '')),node('p',answer.value || 'Sin respuesta.'));
   card.append(reply);
   const verdict = node('div');
   verdict.className = 'review-evaluation';
@@ -1011,6 +1082,17 @@ function reviewAnswer({item,answer},index) {
     }));
     verdict.append(criteria);
   }
+  // La exposición marca qué temas de la bolilla desarrollaste.
+  if (item.exposition) {
+    const topics = node('ul');
+    topics.className = 'review-criteria review-coverage';
+    topics.append(...item.source.unit.sources.map((source,i)=>{
+      const entry = node('li',source.topic);
+      entry.dataset.met = String(Boolean(answer.covered?.[i]));
+      return entry;
+    }));
+    verdict.append(node('h4','Temas de la bolilla'),topics);
+  }
   if (!verdict.childElementCount) verdict.append(node('p','Pasaste la pregunta.'));
   card.append(verdict);
   const source = node('details');
@@ -1021,13 +1103,13 @@ function reviewAnswer({item,answer},index) {
   card.append(source);
   return card;
 }
-function renderReview(summary,topics,done) {
+function renderReview(summary,topics,done,returns) {
   const box = $('review');
   const scroll = box.scrollTop;
   const answers = node('ol');
   answers.className = 'review-answers';
   answers.append(...done.map(reviewAnswer));
-  box.replaceChildren(reviewSummary(summary,topics),...(done.length ? [node('h3','Tus respuestas'),answers] : []));
+  box.replaceChildren(reviewSummary(summary,topics,returns),...(done.length ? [node('h3','Tus respuestas'),answers] : []));
   box.scrollTop = scroll;
 }
 // Hasta dos fragmentos más que encontró la búsqueda en los apuntes.
@@ -1039,17 +1121,24 @@ function consultedPages(item,answer) {
     text:'«'+(text.length > 240 ? text.slice(0,text.lastIndexOf(' ',240)).trim()+'…' : text)+'»'
   }));
 }
+/** Guarda el peor veredicto de cada tema y cuándo vuelve, según el repaso espaciado y la fecha del examen. */
 function saveProgress(done) {
-  const now = Date.now(), seen = new Map();
-  for (const {item,answer} of done) {
-    const key = item.source.topic.toLowerCase(), {verdict} = answer.evaluation;
+  const seen = new Map(), exam = examDay();
+  for (const {source,verdict} of topicVerdicts(done)) {
+    const key = topicKey(source);
     const before = seen.get(key);
     seen.set(key,before && score[before] <= score[verdict] ? before : verdict);
   }
-  for (const [key,verdict] of seen) progress[key] = {verdict,at:now};
-  // Los 500 temas más recientes alcanzan para varias materias.
-  progress = Object.fromEntries(Object.entries(progress).sort((a,b)=>b[1].at-a[1].at).slice(0,500));
-  save(progressKey,progress);
+  for (const [key,verdict] of seen) progress[key] = repaso.schedule(progress[key],verdict,{exam});
+  // Los 500 temas más recientes alcanzan para una materia larga.
+  progress = Object.fromEntries(Object.entries(progress).sort((a,b)=>(b[1].at || 0)-(a[1].at || 0)).slice(0,500));
+  materias.saveProgress(materia.id,progress);
+  renderSaved();
+}
+/** Anota la mesa en el historial de la materia. */
+function rememberSession(entry) {
+  materias.addHistory(materia.id,{at:Date.now(),...entry});
+  renderSaved();
 }
 async function finish() {
   stopMic();
@@ -1066,26 +1155,37 @@ async function finish() {
   const done = questions.slice(0,answers.length).map((item,i)=>({item,answer:answers[i]}));
   const topics = topicResults(done);
   saveProgress(done);
+  const returns = returnsOf(topics);
   weakTopics = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
   $('review-weak').hidden = !weakTopics.length;
   const answered = done.filter(({answer})=>answer.value).length;
-  // Nota orientativa: promedio de los veredictos, con correcta 1 e incompleta ½.
-  const points = done.reduce((sum,{answer})=>sum+score[answer.evaluation.verdict],0);
-  const grade = done.length ? Math.max(1,Math.round(10*points/done.length)) : 0;
-  $('result-grade').hidden = mode !== 'rendir' || !done.length;
+  // Nota orientativa: promedio de los veredictos, con correcta 1 e incompleta ½. La exposición del bolillero vale doble.
+  const weight = ({item})=>item.exposition ? 2 : 1;
+  const points = done.reduce((sum,entry)=>sum+weight(entry)*score[entry.answer.evaluation.verdict],0);
+  const total = done.reduce((sum,entry)=>sum+weight(entry),0);
+  const grade = total ? Math.max(1,Math.round(10*points/total)) : 0;
+  const graded = examMode() && done.length > 0;
+  $('result-grade').hidden = !graded;
   $('result-grade').replaceChildren(document.createTextNode(String(grade)),node('small','/10'),node('span','Nota orientativa'));
   const byRules = done.some(({answer})=>answer.value && answer.evaluation.by !== 'ia');
-  const base = answered+(answered === 1 ? ' respuesta' : ' respuestas')+' sobre '+topics.length+(topics.length === 1 ? ' tema.' : ' temas.')+
+  const bolilla = mode === 'bolillero' ? bolillero?.chosen : null;
+  const base = (bolilla ? 'Bolilla '+bolilla.number+': '+bolilla.title+'. ' : '')+
+    answered+(answered === 1 ? ' respuesta' : ' respuestas')+' sobre '+topics.length+(topics.length === 1 ? ' tema.' : ' temas.')+
     (byRules ? ' Sin IA, la evaluación compara tus palabras con las de tus apuntes.' : '');
   $('result-summary').textContent = base;
+  if (done.length) rememberSession({
+    mode,answers:done.length,good:done.filter(({answer})=>answer.evaluation.verdict === 'correcta').length,
+    topics:topics.length,grade:graded ? grade : null,closed:Boolean(examFailure),
+    bolilla:bolilla ? 'Bolilla '+bolilla.number+': '+bolilla.title : ''
+  });
   const version = ++summaryVersion;
   // Cuando llega el comentario de la IA, se reemplaza sin mover lo que se está leyendo.
-  const render = summary=>renderReview(summary,topics,done);
+  const render = summary=>renderReview(summary,topics,done,returns);
   // Quien preside la mesa, en la primera silla, lee el comentario.
   const read = ({comment,suggestions})=>{
     stage.active = 0;
     renderCast();
-    const note = mode === 'rendir' && done.length ? 'Tu nota orientativa es '+grade+'.' : '';
+    const note = graded ? 'Tu nota orientativa es '+grade+'.' : '';
     speech = {ch:roster[stage.seats[0]],text:[note,comment,...suggestions].filter(Boolean).join(' ')};
     if (voice) speak();
   };
@@ -1147,7 +1247,9 @@ async function requestTurn(item,phase,answer = '') {
         topic:item.source.topic, passage:item.source.quote,
         notes:relatedNotes(item.source,answer),
         history:answers.map((entry,i)=>({teacher:questions[i].ch.name,question:questions[i].question,answer:entry.value})),
-        question:item.question || '', answer, collection:collection || undefined
+        question:item.question || '', answer, collection:collection || undefined,
+        // Exposición del bolillero: los temas de la bolilla, para saber cuáles desarrolló.
+        ...(phase === 'exposición' ? {program:item.source.unit.sources.map(source=>source.topic)} : {})
       })
     });
     if (!response.ok) throw Error('IA no disponible');
@@ -1199,7 +1301,8 @@ function localHint(item) {
   return terms.length ? 'Pensá en '+terms.map(term=>'«'+term+'»').join(' y ')+'.' : 'Volvé a la idea central de «'+item.source.topic+'».';
 }
 function applyOpening(item,opening) {
-  item.question = opening?.question || item.ch.ask(item.source.topic);
+  // En el bolillero, un tema que no apareció en la exposición se pregunta marcando la omisión.
+  item.question = opening?.question || (item.omitted ? item.ch.omitted(item.source.topic) : item.ch.ask(item.source.topic));
   item.hint = opening?.hint || '';
   item.sources = opening?.sources || [];
   if (mode === 'aprender') item.explanation = opening?.explanation || item.ch.intro+' «'+item.source.quote+'»';
@@ -1211,6 +1314,13 @@ async function advance() {
     finish();
     return;
   }
+  // La exposición la abre la presidencia con su frase: no hace falta la IA.
+  if (next.exposition) {
+    setBusy(false);
+    openTurn();
+    return;
+  }
+  if (next.pick && !next.source) pickBolilleroTopic(turn);
   setBusy(true,usesAi() ? next.ch.name+' está preparando '+(mode === 'aprender' ? 'la explicación…' : 'la pregunta…') : '');
   try {
     applyOpening(next,await (next.opening || requestTurn(next,'apertura')));
@@ -1222,14 +1332,15 @@ async function advance() {
 }
 async function submit(passed) {
   if (busy) return;
+  const item = questions[turn];
   const value = passed ? '' : $('answer').value.trim();
   if (!value && !passed) {
-    $('exam-status').textContent = 'Escribí, dictá o pasá la pregunta.';
+    $('exam-status').textContent = item?.exposition ? 'Exponé la bolilla: hablá con el micrófono o escribí.' : 'Escribí, dictá o pasá la pregunta.';
     return;
   }
   stopMic();
   stopSpeech();
-  const item = questions[turn];
+  const seconds = item.exposition ? stopExpositionClock() : 0;
   const said = new Set(words(value));
   const matches = item.source.keys.filter(word=>said.has(word));
   const attempt = recordAttempt(value,passed);
@@ -1244,14 +1355,17 @@ async function submit(passed) {
   }
   const next = questions[turn+1];
   const willFollow = next?.followUp;
+  const phase = item.exposition ? 'exposición' : willFollow ? 'repregunta' : 'devolución';
   let showCorrection = false;
-  setBusy(true,usesAi() ? item.ch.name+' está pensando…' : '');
+  setBusy(true,usesAi() ? item.ch.name+(item.exposition ? ' está evaluando tu exposición…' : ' está pensando…') : '');
   try {
-    const outcome = willFollow || value ? await requestTurn(item,willFollow ? 'repregunta' : 'devolución',value) : null;
-    const evaluation = evaluate(item,value,matches,outcome);
-    const evaluatedFeedback = value ? outcome?.feedback || localFeedback(item,evaluation) : '';
+    const outcome = willFollow || value ? await requestTurn(item,phase,value) : null;
+    const exposition = item.exposition ? expositionResult(item,value,outcome) : null;
+    const evaluation = exposition?.evaluation || evaluate(item,value,matches,outcome);
+    const evaluatedFeedback = value ? outcome?.feedback || exposition?.feedback || localFeedback(item,evaluation) : '';
     const feedback = [attempt.vegaHesitation && !willFollow ? vegaRebuke : '',evaluatedFeedback].filter(Boolean).join(' ');
-    answers.push({value,matches,feedback,evaluation,usedHint:Boolean(item.hintShown),sources:outcome?.sources || []});
+    answers.push({value,matches,feedback,evaluation,usedHint:Boolean(item.hintShown),sources:outcome?.sources || [],
+      ...(exposition ? {covered:exposition.covered,seconds} : {})});
     turn++;
     if (attempt.kind === 'answer') changePressure(attempt.pressureDelta + (correctionPressure[evaluation.verdict] ?? 0));
     if (tension === 100) {
@@ -1261,13 +1375,18 @@ async function submit(passed) {
     // La primera traba da otra oportunidad: lo dice quien pregunta después.
     if (attempt.firstStall && next) next.stall = 'Tomate un momento. Probá explicar algo básico antes de pasar otra vez.';
     if (willFollow) {
-      next.question = outcome?.question || localFollowUp(item,value,matches);
+      if (exposition) {
+        // Lo que no apareció en la exposición es lo primero que la mesa va a querer escuchar.
+        bolillero.queue = bolilleroQueue(item.source.unit,exposition.covered);
+        if (outcome?.question) next.question = outcome.question;
+        else Object.assign(next,expositionFollowUp(item,exposition));
+      } else next.question = outcome?.question || localFollowUp(item,value,matches);
       next.hint = outcome?.hint || '';
-      // En el modo Rendir, la devolución espera al final.
-      next.reaction = [attempt.vegaHesitation ? vegaRebuke : '',mode === 'rendir' ? '' : feedback,next.stall].filter(Boolean).join(' ');
-      next.assessment = mode === 'rendir' || !value ? null : evaluation;
+      // En el modo Rendir y en el bolillero, la devolución espera al final.
+      next.reaction = [attempt.vegaHesitation ? vegaRebuke : '',examMode() ? '' : feedback,next.stall].filter(Boolean).join(' ');
+      next.assessment = examMode() || !value ? null : evaluation;
       openTurn();
-    } else showCorrection = mode !== 'rendir' && Boolean(value);
+    } else showCorrection = !examMode() && Boolean(value);
   } finally {
     setBusy(false);
     if (aiFailed && !$('exam').hidden) $('exam-status').textContent = 'Se cortó la IA. Seguimos con repreguntas locales.';
@@ -1305,6 +1424,7 @@ function setMaterial(value,label) {
   setupStatus('Material listo.','ok');
   const topics = extract($('material').value).length;
   renderUpload(topics ? (topics === 1 ? '1 tema' : topics+' temas')+' · tocá para cambiar el archivo' : 'Material listo · tocá para cambiar el archivo');
+  renderToday();
 }
 /** La tarjeta de carga muestra si ya hay material: un ✓, el nombre y cuántos temas encontró. */
 function renderUpload(loaded = '') {
@@ -1315,10 +1435,18 @@ function renderUpload(loaded = '') {
   if (!loaded) $('file-label').textContent = fileLabel;
   renderSteps();
 }
+const exampleLabel = 'Ejemplo · Ciclo del agua';
 $('sample').onclick = ()=>{
   uploadVersion++;
   loadingMaterial = false;
-  setMaterial(example,'Ejemplo · Ciclo del agua');
+  // El ejemplo no pisa los apuntes de otra materia: si ya tiene los suyos, va a una materia propia.
+  const saved = materias.notes(materia.id)?.text?.trim();
+  if (saved && saved !== example.trim()) {
+    const known = materias.list().find(item=>item.example);
+    openMateria(known ? known.id : materias.update(materias.create(exampleLabel).id,{example:true}).id,{load:false});
+  }
+  setMaterial(example,exampleLabel);
+  renderToday();
 };
 $('material').oninput = ()=>{
   $('allow-cloud-index').checked = false;
@@ -1327,6 +1455,8 @@ $('material').oninput = ()=>{
   updateMaterialControls();
   setupStatus('');
   renderUpload();
+  clearTimeout(todayTimer);
+  todayTimer = setTimeout(renderToday,400);
 };
 $('upload').onclick = ()=>$('file').click();
 $('file').onchange = ()=>{
@@ -1388,26 +1518,31 @@ function checkNotes({live = false} = {}) {
     setupStatus('Agregá material con contenido o probá el ejemplo.','error');
     return false;
   }
-  save(notesKey,{text:$('material').value,label:$('file-label').textContent});
+  // Sin lugar en el navegador, los apuntes no se recuerdan, pero la mesa sigue igual.
+  if (!materias.saveNotes(materia.id,{text,label:$('file-label').textContent})) {
+    setupStatus('No hay lugar en este navegador para guardar estos apuntes. La mesa funciona igual.','error');
+  }
+  renderMateria();
+  renderSaved();
   return true;
 }
 function renderSaved() {
-  $('saved').hidden = !localStorage.getItem(notesKey) && !localStorage.getItem(progressKey);
+  $('saved').hidden = !materias.hasData();
 }
 $('forget').onclick = ()=>{
   uploadVersion++;
   loadingMaterial = false;
   $('allow-cloud-index').checked = false;
-  localStorage.removeItem(notesKey);
-  localStorage.removeItem(progressKey);
+  materia = materias.clear();
   progress = {};
   $('material').value = '';
-  const message = 'Se borraron los apuntes y el progreso de este navegador.';
+  const message = 'Se borraron las materias, los apuntes, el progreso y el historial de este navegador.';
   $('material-dialog-status').textContent = message;
   setupStatus(message,'ok');
   updateMaterialControls();
   renderUpload();
   renderSaved();
+  renderMateria();
 };
 const indexButtons = [$('clear-index'),$('settings-clear-index')];
 async function clearIndex(button) {
@@ -1430,11 +1565,15 @@ async function clearIndex(button) {
   }
 }
 for (const button of indexButtons) button.onclick = ()=>clearIndex(button);
-function restoreNotes() {
-  const saved = readSaved(notesKey);
-  if (typeof saved?.text !== 'string' || !saved.text.trim()) return;
+/** Muestra los apuntes guardados de la materia. Devuelve si había. */
+function loadMateriaNotes() {
+  const saved = materias.notes(materia.id);
+  if (typeof saved?.text !== 'string' || !saved.text.trim()) return false;
   setMaterial(saved.text,saved.label && saved.label !== fileLabel ? saved.label : 'Tus apuntes');
-  setupStatus('Seguís con los apuntes de la última vez.','ok');
+  return true;
+}
+function restoreNotes() {
+  if (loadMateriaNotes()) setupStatus('Seguís con los apuntes de la última vez.','ok');
 }
 function prepareNotes(options) {
   if (!checkNotes(options)) {
@@ -1644,7 +1783,7 @@ function describeLiveProvider() {
 }
 $('live-provider').onchange = describeLiveProvider;
 $('start-live').onclick = ()=>{
-  if (mode === 'concurso' || !prepareNotes({live:true})) return;
+  if (mode === 'concurso' || mode === 'bolillero' || !prepareNotes({live:true})) return;
   $('live-dialog-status').textContent = '';
   renderLiveDialog();
   $('live-dialog').showModal();
@@ -1652,7 +1791,7 @@ $('start-live').onclick = ()=>{
 };
 $('quick-live').onclick = ()=>{
   if (loadingMaterial || !checkNotes({live:true})) return;
-  if (mode === 'concurso') {
+  if (mode === 'concurso' || mode === 'bolillero') {
     mode = 'practicar';
     renderMode();
   }
@@ -1707,6 +1846,7 @@ $('connect-live').onclick = ()=>{
   $('live-dialog').close();
   resetOutcome();
   stopSpeech();
+  liveStarted = Date.now();
   liveNotes = selectedLiveMaterial().slice(0,48000);
   liveHistory = [];
   liveGuest = undefined;
@@ -1872,6 +2012,9 @@ function endLive() {
   $('scene-caption').textContent = mode === 'aprender' ? 'La mesa cerró la clase.' : 'La mesa cerró el examen.';
   $('result-summary').textContent = liveHistory.length ? 'Repasá las intervenciones de la mesa y tus respuestas.' : 'La sesión terminó sin una transcripción.';
   liveReview = liveHistory.slice();
+  if (liveReview.some(line=>line.speaker === 'Vos')) {
+    rememberSession({mode,live:true,minutes:Math.max(1,Math.round((Date.now()-liveStarted)/60000))});
+  }
   $('review').hidden = true;
   $('live-review').hidden = $('save-transcript').hidden = liveReview.length === 0;
   $('live-review-lines').replaceChildren(...liveReview.map(({speaker,text,partial,feedback})=>{
@@ -1918,7 +2061,8 @@ function buildQuestions(pool) {
     return [{slot,ch,source,question:''},{slot,ch,source,question:'',followUp:true}];
   });
 }
-async function startExam(pool,trigger) {
+/** `plan` arma las preguntas: por defecto, un fragmento por rival. El bolillero trae las suyas. */
+async function startExam(pool,trigger,{plan = buildQuestions,status = $('venue-status')} = {}) {
   trigger.disabled = true;
   const launch = ++examLaunchVersion;
   await modeReady;
@@ -1931,15 +2075,15 @@ async function startExam(pool,trigger) {
   const useIndex = rag && serverPiece('llm') && (!rag.sendsTo || allowExternal) && !$('clear-index').disabled;
   let indexed = null;
   if (useIndex) {
-    $('venue-status').textContent = 'Preparando la búsqueda en tus apuntes…';
+    status.textContent = 'Preparando la búsqueda en tus apuntes…';
     indexed = await indexNotes(profileId,allowExternal).catch(()=>null);
-    $('venue-status').textContent = '';
+    status.textContent = '';
   }
   trigger.disabled = false;
   if (launch !== examLaunchVersion) return;
   resetOutcome();
   stopClip();
-  questions = buildQuestions(pool);
+  questions = plan(pool);
   turn = 0;
   answers = [];
   aiFailed = false;
@@ -2249,6 +2393,7 @@ function finishQuiz(reason,note = '') {
     all.set(topic,{topic,ok:right && (all.get(topic)?.ok ?? true)});
     return all;
   },new Map()).values()];
+  if (done.length) rememberSession({mode:'concurso',answers:done.length,good,topics:topics.length,prize:amount});
   weakTopics = topics.filter(topic=>!topic.ok).map(topic=>topic.topic);
   $('review-weak').hidden = !weakTopics.length;
   const result = format=>reason === 'won' ? 'Acertaste todas y te llevás '+format(amount)+'.' :
@@ -2259,7 +2404,7 @@ function finishQuiz(reason,note = '') {
   const list = node('ol');
   list.className = 'review-answers';
   list.append(...done.map(quizReviewItem));
-  $('review').replaceChildren(reviewSummary({comment:result(money),suggestions},topics),...(done.length ? [node('h3','Tus respuestas'),list] : []));
+  $('review').replaceChildren(reviewSummary({comment:result(money),suggestions},topics,returnsOf(topics)),...(done.length ? [node('h3','Tus respuestas'),list] : []));
   $('review').scrollTop = 0;
   // Quien preside la mesa anuncia el premio.
   stage.active = 0;
@@ -2271,11 +2416,19 @@ function finishQuiz(reason,note = '') {
 $('start').onclick = ()=>{
   if (!prepareNotes()) return;
   if (mode === 'concurso') startQuiz(prioritize(focusPool()),$('start'));
+  else if (mode === 'bolillero') startBolillero($('start'));
   else startExam(prioritize(focusPool()),$('start'));
 };
 // En el concurso, lo que costó va primero; el resto completa las preguntas.
-$('review-weak').onclick = ()=>mode === 'concurso' ? startQuiz(prioritize(focusPool()),$('review-weak')) :
+// Después del bolillero, lo que costó se repasa practicando.
+$('review-weak').onclick = ()=>{
+  if (mode === 'concurso') {
+    startQuiz(prioritize(focusPool()),$('review-weak'));
+    return;
+  }
+  if (mode === 'bolillero') setMode('practicar');
   startExam(sources.filter(source=>weakTopics.includes(source.topic)),$('review-weak'));
+};
 $('restart').onclick = ()=>{
   resetLiveReview();
   resetOutcome();
@@ -2293,17 +2446,20 @@ $('sound').onclick = ()=>{
   clip.muted = !voice;
   if (!voice && stage.asideSpeaking) stopAside();
   if (savedSetup || !$('failure').hidden) return;
-  if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('quiz').hidden || !$('results').hidden) && !busy) speak();
+  if (!voice && !liveCall) stopSpeech(); else if (voice && (!$('exam').hidden || !$('quiz').hidden || !$('bolillero').hidden || !$('results').hidden) && !busy) speak();
 };
 async function startRecording() {
   const request = ++recordingRequest;
   stopSpeech();
   $('mic').disabled = true;
+  const exposition = Boolean(questions[turn]?.exposition);
   try {
-    if (!(await recorder.start()) || request !== recordingRequest) return;
+    if (!(await recorder.start(exposition ? EXPOSITION_SECONDS : 120,{untilSilence:!exposition})) || request !== recordingRequest) return;
     $('mic').textContent = 'Terminar de hablar';
     $('mic').setAttribute('aria-pressed','true');
-    $('exam-status').textContent = 'Te escucho. Cuando termines, hacé una pausa o tocá «Terminar de hablar».';
+    $('exam-status').textContent = exposition ?
+      'Te escucho. Exponé con calma: las pausas no cortan la grabación. Cuando termines, tocá «Terminar de hablar».' :
+      'Te escucho. Cuando termines, hacé una pausa o tocá «Terminar de hablar».';
   } catch (error) {
     if (request !== recordingRequest) return;
     resetMicButton();
@@ -2317,11 +2473,15 @@ async function startRecording() {
 async function transcribe(audio) {
   if ($('exam').hidden || $('exam').dataset.step !== 'answer' || busy) return;
   resetMicButton();
-  const asked = turn, prefix = $('answer').value.trim();
-  setBusy(true,'Transcribiendo tu respuesta…');
+  const asked = turn, prefix = $('answer').value.trim(), item = questions[asked];
+  const deliver = finishSpeaking;
+  finishSpeaking = false;
+  setBusy(true,item?.exposition ? 'Transcribiendo tu exposición…' : 'Transcribiendo tu respuesta…');
   let message = '';
   try {
-    const query = new URLSearchParams({profile:profileId,prompt:questions[asked]?.question || ''});
+    // Los nombres de los temas ayudan a transcribir bien los términos de la bolilla.
+    const prompt = item?.exposition ? (item.source.topic+'. '+item.source.unit.sources.map(source=>source.topic).join(', ')).slice(0,400) : item?.question || '';
+    const query = new URLSearchParams({profile:profileId,prompt});
     const response = await fetch('/stt?'+query,{
       method:'POST',headers:{'Content-Type':audio.type || 'audio/webm'},body:audio
     });
@@ -2334,7 +2494,7 @@ async function transcribe(audio) {
     if (!result?.text) throw Error('No se escuchó nada. Probá de nuevo, más cerca del micrófono.');
     if (turn === asked && !$('exam').hidden) {
       $('answer').value = [prefix,result.text].filter(Boolean).join(' ');
-      message = 'Revisá el texto y tocá «Responder».';
+      message = item?.exposition ? 'Revisá el texto. Podés seguir hablando o tocar «Terminar la exposición».' : 'Revisá el texto y tocá «Responder».';
     }
   } catch (error) {
     message = error.message+' Podés escribir tu respuesta.';
@@ -2342,7 +2502,8 @@ async function transcribe(audio) {
     setBusy(false,message);
     resetMicButton();
   }
-  if (message.startsWith('Revisá')) $('send').focus();
+  if (deliver && message.startsWith('Revisá')) submit(false);
+  else if (message.startsWith('Revisá')) $('send').focus();
 }
 $('mic').onclick = ()=>{
   if (recorder.recording) { recorder.stop(); return; }
@@ -2358,6 +2519,8 @@ $('mic').onclick = ()=>{
   mic = session;
   session.lang = 'es-AR';
   session.interimResults = true;
+  // En la exposición, el dictado sigue a través de las pausas.
+  session.continuous = Boolean(questions[turn]?.exposition);
   session.onresult = e=>{
     if (mic === session) $('answer').value = [prefix,...Array.from(e.results,r=>r[0].transcript)].filter(Boolean).join(' ');
   };
@@ -2368,6 +2531,10 @@ $('mic').onclick = ()=>{
     if (mic === session) {
       mic = undefined;
       resetMicButton();
+      if (finishSpeaking) {
+        finishSpeaking = false;
+        submit(false);
+      }
     }
   };
   try {
@@ -2388,12 +2555,471 @@ $('repeat').onclick = ()=>{
   speak();
 };
 $('pass').onclick = ()=>submit(true);
-$('send').onclick = ()=>submit(false);
+$('send').onclick = ()=>{
+  // En la exposición, terminar mientras grabás no descarta el audio: se transcribe y se entrega.
+  if (questions[turn]?.exposition && (recorder.recording || mic)) {
+    finishSpeaking = true;
+    if (recorder.recording) recorder.stop();
+    else mic.stop();
+    return;
+  }
+  submit(false);
+};
 $('finish').onclick = finish;
+// Materias, fecha del examen y lo que toca hoy.
+function renderMateria() {
+  const exam = examDay();
+  $('study-name').textContent = materia.name;
+  $('study-exam').textContent = exam === null ? 'Fecha del examen' : repaso.examLabel(exam);
+  renderToday();
+  if ($('study-dialog').open) renderStudy();
+}
+/** Cuándo vuelve el próximo tema, si hoy no toca nada. */
+function nextReview(pool) {
+  const day = repaso.dayOf();
+  const next = Math.min(...pool.map(source=>repaso.normalize(pastOf(source))?.due).filter(due=>due > day));
+  return Number.isFinite(next) ? ' Lo próximo vuelve '+repaso.whenLabel(next,day)+'.' : '';
+}
+let todayTimer;
+/** En el paso de los apuntes: cuántos temas tocan hoy y un atajo para practicarlos. */
+function renderToday() {
+  clearTimeout(todayTimer);
+  const pool = planning() ? extract($('material').value) : [];
+  $('today-plan').hidden = !pool.length;
+  if (!pool.length) return;
+  const {review,fresh} = repaso.plan(pool,progress,topicKey,{exam:examDay()});
+  const total = review.length+fresh.length;
+  $('today-text').textContent = total ? 'Hoy te tocan '+count(total,'tema','temas')+': '+
+    [review.length ? review.length+' para repasar' : '',fresh.length ? count(fresh.length,'nuevo','nuevos') : ''].filter(Boolean).join(' y ')+'.' :
+    'Por hoy estás al día.'+nextReview(pool);
+  $('today-start').hidden = !total;
+}
+/** Practicar lo que toca hoy: lleva a Modo y sala con esos temas elegidos. */
+function practiceToday() {
+  if (loadingMaterial || !checkNotes()) return;
+  if (mode === 'bolillero') setMode('practicar');
+  focusToday = true;
+  goToStep(stage.seats.length ? 'venue' : 'rivals');
+}
+/** Lo escrito en la materia que se deja se guarda antes de cambiar. */
+function keepTypedNotes() {
+  const text = $('material').value;
+  if (!loadingMaterial && /\p{L}{2,}/u.test(text) && text !== materias.notes(materia.id)?.text) {
+    materias.saveNotes(materia.id,{text,label:$('file-label').textContent});
+  }
+}
+/** Cambia de materia: trae sus apuntes, su progreso y su fecha de examen. */
+function openMateria(id,{load = true} = {}) {
+  keepTypedNotes();
+  uploadVersion++;
+  loadingMaterial = false;
+  $('allow-cloud-index').checked = false;
+  materia = materias.select(id);
+  progress = materias.progress(materia.id);
+  if (load) {
+    if (loadMateriaNotes()) setupStatus('Apuntes de «'+materia.name+'».','ok');
+    else {
+      $('material').value = '';
+      updateMaterialControls();
+      renderUpload();
+      setupStatus('Cargá los apuntes de «'+materia.name+'».');
+    }
+  }
+  renderMateria();
+  renderSaved();
+}
+function examSentence(exam,day) {
+  if (exam === null) return 'Con la fecha, los repasos se acomodan para que llegues a la víspera con todo repasado.';
+  const diff = exam-day;
+  return diff < 0 ? 'La fecha ya pasó. Cambiala si tenés otra mesa.' : diff === 0 ? 'El examen es hoy. ¡Suerte!' :
+    diff === 1 ? 'El examen es mañana: hoy toca repasar todo.' : 'Faltan '+diff+' días para el examen.';
+}
+function historyLine(entry) {
+  const result = entry.live ? count(entry.minutes || 1,'minuto','minutos')+' de charla' :
+    Number.isFinite(entry.prize) ? 'premio de '+money(entry.prize) :
+    Number.isFinite(entry.grade) ? 'nota '+entry.grade :
+    entry.good+' de '+entry.answers+' bien';
+  return [repaso.shortDate(repaso.dayOf(entry.at)),(entry.live ? 'Voz en vivo, ' : '')+(modeNames[entry.mode] || ''),
+    entry.bolilla,result,entry.closed ? 'mesa cerrada' : ''].filter(Boolean).join(' · ');
+}
+/** El diálogo de la materia: fecha del examen, lo de hoy, los próximos días, cada tema y el historial. */
+function renderStudy() {
+  $('materia').replaceChildren(...materias.list().map(item=>new Option(item.name,item.id)));
+  $('materia').value = materia.id;
+  if (document.activeElement !== $('materia-name')) $('materia-name').value = materia.name;
+  $('exam-date').value = materia.exam || '';
+  const exam = examDay(), day = repaso.dayOf();
+  $('exam-countdown').textContent = examSentence(exam,day);
+  const pool = extract($('material').value);
+  const {review,fresh} = repaso.plan(pool,progress,topicKey,{exam});
+  const today = [...review.map(source=>[source,'weak']),...fresh.map(source=>[source,'new'])];
+  $('study-today').textContent = !pool.length ? 'Cargá los apuntes de esta materia para armar el plan.' :
+    today.length ? 'Hoy te tocan '+count(today.length,'tema','temas')+(fresh.length ? ', '+count(fresh.length,'nuevo','nuevos') : '')+'.' :
+    'Por hoy estás al día.'+nextReview(pool);
+  $('study-today-list').replaceChildren(...today.slice(0,12).map(([source,kind])=>{
+    const chip = node('li',source.topic);
+    chip.dataset.kind = kind;
+    return chip;
+  }));
+  $('study-practice').hidden = !today.length;
+  // Los próximos días: cuántos temas vuelven cada día y cuándo es el examen.
+  const span = exam !== null && exam >= day ? Math.min(14,Math.max(7,exam-day+1)) : 7;
+  const agenda = repaso.agenda(pool,progress,topicKey,span);
+  const peak = Math.max(1,...agenda.map(entry=>entry.count));
+  $('study-agenda').replaceChildren(...agenda.map(({day:date,count:due},i)=>{
+    const entry = node('li');
+    entry.style.setProperty('--load',String(due/peak));
+    if (date === exam) entry.dataset.exam = '';
+    entry.title = (i === 0 ? 'Hoy' : repaso.weekday(date)+' '+repaso.shortDate(date))+': '+count(due,'tema','temas')+(date === exam ? ' · examen' : '');
+    entry.append(node('b',due ? String(due) : ''),node('span',date === exam ? 'examen' : i === 0 ? 'hoy' : repaso.weekday(date)));
+    return entry;
+  }));
+  $('study-agenda-section').hidden = !pool.length || !Object.keys(progress).length;
+  // Cada tema con su estado: nuevo, para hoy o cuándo vuelve.
+  $('study-topics').replaceChildren(...pool.map(source=>{
+    const entry = repaso.normalize(pastOf(source));
+    const item = node('li');
+    item.dataset.state = !entry ? 'new' : entry.due <= day ? 'due' : 'later';
+    if (entry) item.dataset.verdict = entry.verdict;
+    item.append(node('span',source.topic),node('small',!entry ? 'Nuevo' : entry.due <= day ? 'Para hoy' : 'Vuelve '+repaso.whenLabel(entry.due,day)));
+    return item;
+  }));
+  $('study-topics-section').hidden = !pool.length;
+  const history = materias.history(materia.id);
+  $('study-history').replaceChildren(...history.slice(0,20).map(entry=>node('li',historyLine(entry))));
+  $('study-history-section').hidden = !history.length;
+  delete $('materia-delete').dataset.confirm;
+  $('materia-delete').textContent = 'Borrar esta materia';
+}
+$('study-open').onclick = ()=>{
+  $('study-status').textContent = '';
+  renderStudy();
+  $('study-dialog').showModal();
+};
+$('materia').onchange = ()=>openMateria($('materia').value);
+$('materia-new').onclick = ()=>{
+  keepTypedNotes();
+  openMateria(materias.create().id);
+  $('study-status').textContent = 'Materia nueva: ponele nombre y cargá sus apuntes.';
+  $('materia-name').focus();
+  $('materia-name').select();
+};
+$('materia-name').oninput = ()=>{
+  const name = $('materia-name').value.trim().slice(0,60);
+  if (!name) return;
+  materias.update(materia.id,{name,named:true});
+  renderMateria();
+};
+$('exam-date').onchange = ()=>{
+  const value = $('exam-date').value;
+  materias.update(materia.id,{exam:repaso.parseDay(value) === null ? '' : value});
+  renderMateria();
+  renderSaved();
+};
+// Borrar una materia pide un segundo toque.
+$('materia-delete').onclick = ()=>{
+  const control = $('materia-delete');
+  if (!control.dataset.confirm) {
+    control.dataset.confirm = 'true';
+    control.textContent = '¿Seguro? Tocá de nuevo para borrar «'+materia.name+'» con sus apuntes y su progreso';
+    return;
+  }
+  const name = materia.name;
+  uploadVersion++;
+  loadingMaterial = false;
+  materia = materias.drop(materia.id);
+  progress = materias.progress(materia.id);
+  if (!loadMateriaNotes()) {
+    $('material').value = '';
+    updateMaterialControls();
+    renderUpload();
+  }
+  setupStatus('Se borró «'+name+'».','ok');
+  $('study-status').textContent = 'Se borró «'+name+'».';
+  renderMateria();
+  renderSaved();
+  renderStudy();
+};
+$('study-practice').onclick = ()=>{
+  $('study-dialog').close();
+  practiceToday();
+};
+$('today-start').onclick = practiceToday;
+
+// La exposición usa el mismo panel que las respuestas, con más lugar y su reloj.
+function setExposition(on) {
+  $('exam').dataset.exposition = String(on);
+  $('answer-label').textContent = on ? 'Tu exposición' : 'Tu respuesta';
+  $('answer').maxLength = on ? 6000 : 2500;
+  $('answer').placeholder = on ? 'Exponé la bolilla con el micrófono o escribila…' : 'Escribí tu respuesta o respondé con el micrófono…';
+  $('send').textContent = on ? 'Terminar la exposición' : 'Responder';
+  if (!on) clearTimeout(expositionTimer);
+}
+function startExpositionClock() {
+  clearTimeout(expositionTimer);
+  expositionStart = performance.now();
+  const tick = ()=>{
+    const elapsed = performance.now()-expositionStart;
+    $('exposition-clock').textContent = clockText(elapsed/1000)+' · apuntá a 2 a 4 minutos';
+    expositionTimer = setTimeout(tick,1000-elapsed%1000);
+  };
+  tick();
+}
+function stopExpositionClock() {
+  clearTimeout(expositionTimer);
+  return Math.round((performance.now()-expositionStart)/1000);
+}
+/** La exposición: el veredicto, qué temas desarrolló y la devolución. Sin IA, por palabras clave. */
+function expositionResult(item,value,outcome) {
+  const unit = item.source.unit;
+  const local = coverage(unit.sources,value);
+  const covered = value ? outcome?.covered || local.map(result=>result.covered) : unit.sources.map(()=>false);
+  const left = unit.sources.filter((_,i)=>!covered[i]).map(source=>source.topic);
+  const evaluation = !value ? {verdict:'sin respuesta',missing:'',by:'reglas'} :
+    outcome?.evaluation ? {...outcome.evaluation,by:'ia'} :
+    {verdict:expositionVerdict(local,value),missing:listTopics(left),by:'reglas'};
+  // Lo que no apareció lo marca la lista de temas de la devolución.
+  const feedback = value ? 'Desarrollaste '+covered.filter(Boolean).length+' de '+count(unit.sources.length,'tema','temas')+' de la bolilla.' : '';
+  return {covered,local,evaluation,feedback};
+}
+/** Sin IA, la presidencia repregunta por el primer tema que no apareció o por el menos desarrollado. */
+function expositionFollowUp(item,result) {
+  const {ch} = item, unit = item.source.unit;
+  const omitted = result.covered.indexOf(false);
+  if (omitted >= 0) return {source:unit.sources[omitted],question:ch.omitted(unit.sources[omitted].topic)};
+  const weakest = result.local.reduce((best,entry,i,all)=>entry.ratio < all[best].ratio ? i : best,0);
+  const source = unit.sources[weakest], filler = ch.filler();
+  return {source,question:(filler ? filler+' ' : '')+ch.followUp('«'+source.topic+'»',termFor(source,result.local[weakest].missing))};
+}
+/** Lo que pregunta el resto de la mesa: primero lo que no apareció, después el resto de la bolilla y, si hace falta, del programa. */
+function bolilleroQueue(bolilla,covered) {
+  const inUnit = new Set(bolilla.sources);
+  return [
+    ...bolilla.sources.filter((_,i)=>!covered[i]).map(source=>({source,omitted:true})),
+    ...prioritize(bolilla.sources.filter((_,i)=>covered[i])).map(source=>({source})),
+    ...prioritize(sources.filter(source=>!inUnit.has(source))).map(source=>({source}))
+  ];
+}
+/** El tema del rival que pregunta, elegido recién después de escuchar la exposición. */
+function pickBolilleroTopic(index) {
+  const item = questions[index];
+  const asked = new Set(questions.filter(entry=>entry.source && !entry.source.unit).map(entry=>topicKey(entry.source)));
+  const pick = bolillero?.queue?.find(entry=>!asked.has(topicKey(entry.source))) || {source:item.fallback};
+  item.source = pick.source;
+  item.omitted = Boolean(pick.omitted);
+  const follow = questions[index+1];
+  if (follow?.followUp && follow.pick) follow.source = pick.source;
+}
+/** La presidencia toma la exposición y repregunta; después cada rival pregunta por un tema y repregunta. */
+function bolilleroQuestions(bolilla) {
+  const unit = unitSource(bolilla);
+  const [president,...others] = stage.seats.map((id,slot)=>({slot,ch:roster[id]}));
+  const askers = (others.length ? others : [president]).slice(0,Math.max(1,sources.length));
+  return [
+    {...president,source:unit,exposition:true,question:president.ch.expose(bolilla.number,bolilla.title)},
+    {...president,source:unit,question:'',followUp:true},
+    ...askers.flatMap(rival=>[
+      {...rival,source:null,fallback:unit,question:'',pick:true},
+      {...rival,source:null,fallback:unit,question:'',followUp:true,pick:true}
+    ])
+  ];
+}
+
+// El bolillero: girarlo, ver qué bolilla sale, prepararte y exponer.
+let bolillero = null;
+const pause = ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const prepText = seconds=>({60:'un minuto',120:'dos minutos',300:'cinco minutos'})[seconds] || clockText(seconds);
+/** El bolillero 3D aparece en la vista previa del modo, en el sorteo y durante la mesa. */
+function syncBolillero() {
+  const view = stage.bolillero;
+  if (!view) return;
+  const where = $('layout').dataset.stage;
+  if (where === 'setup' && setupStep === 'venue' && mode === 'bolillero') view.show(program(sources).length);
+  else if (bolillero && mode === 'bolillero' && ['bolillero','exam','failure'].includes(where)) view.show(bolillero.list.length);
+  else view.hide();
+}
+function loadBolilleroPrefs() {
+  let prefs = {};
+  try {
+    prefs = JSON.parse(localStorage.getItem('la-mesa:bolillero')) || {};
+  } catch {
+    // Sin preferencias guardadas, valen las de la página.
+  }
+  $('bolillero-two').checked = Boolean(prefs.two);
+  if ([0,60,120,300].includes(prefs.prep)) $('bolillero-prep-time').value = String(prefs.prep);
+}
+$('bolillero-two').onchange = $('bolillero-prep-time').onchange = ()=>{
+  try {
+    localStorage.setItem('la-mesa:bolillero',JSON.stringify({two:$('bolillero-two').checked,prep:Number($('bolillero-prep-time').value)}));
+  } catch {
+    // Sin lugar en el navegador, la preferencia vale hasta cerrar la página.
+  }
+};
+async function startBolillero(trigger) {
+  trigger.disabled = true;
+  const launch = ++examLaunchVersion;
+  await modeReady;
+  trigger.disabled = false;
+  if (launch !== examLaunchVersion) return;
+  const list = program(sources);
+  if (!list.length) {
+    $('venue-status').textContent = 'Tus apuntes no alcanzan para armar el bolillero.';
+    return;
+  }
+  $('venue-status').textContent = '';
+  resetOutcome();
+  stopClip();
+  stopSpeech();
+  aiFailed = false;
+  updateMode();
+  bolillero = {list,drawn:[],chosen:null,phase:'ready'};
+  stage.active = -1;
+  show('bolillero','El bolillero','Girá el bolillero: la bolilla que salga, la exponés.','BOLILLERO');
+  stage.bolillero?.reset();
+  $('bolillero-status').textContent = '';
+  renderBolillero();
+  $('title').focus({preventScroll:true});
+}
+function bolillaCard(bolilla,choosable) {
+  const ball = node('span',String(bolilla.number));
+  ball.className = 'bolilla-ball';
+  ball.setAttribute('aria-hidden','true');
+  const text = node('span');
+  text.append(node('strong','Bolilla '+bolilla.number),node('small',bolilla.title));
+  if (!choosable) {
+    const card = node('div');
+    card.className = 'bolilla-card';
+    card.append(ball,text);
+    return card;
+  }
+  const choice = button([ball,text],'Exponer la bolilla '+bolilla.number+': '+bolilla.title,false,()=>chooseBolilla(bolilla.number));
+  choice.setAttribute('aria-label',choice.title);
+  choice.removeAttribute('aria-pressed');
+  choice.className = 'bolilla-card';
+  return choice;
+}
+function renderBolillero() {
+  const current = bolillero;
+  if (!current) return;
+  const {list,phase,drawn,chosen} = current;
+  const [title,detail] = {
+    ready:['Girá el bolillero',list.length > 1 ? 'Hay '+list.length+' bolillas, una por cada unidad de tus apuntes. La que salga, la exponés.' :
+      'Tus apuntes arman una sola bolilla: ya sabés cuál te toca.'],
+    spinning:['Gira el bolillero…','La mesa espera la bolilla.'],
+    choose:['Salieron la '+drawn[0]+' y la '+drawn[1],'Elegí cuál vas a exponer. La otra vuelve al bolillero.'],
+    prep:['Te tocó la bolilla '+chosen?.number,'Ordená las ideas. Cuando empieces, la mesa no te interrumpe.']
+  }[phase] || ['',''];
+  $('bolillero-title').textContent = title;
+  $('bolillero-detail').textContent = detail;
+  $('bolillero-eyebrow').textContent = phase === 'prep' ? 'BOLILLA '+chosen.number+' · PREPARACIÓN' : 'BOLILLERO · '+count(list.length,'BOLILLA','BOLILLAS');
+  $('bolillero-options').hidden = phase !== 'ready';
+  $('bolillero-two').disabled = list.length < 2;
+  $('bolillero-spin').hidden = phase !== 'ready';
+  $('bolillero-skip').hidden = phase !== 'spinning';
+  $('bolillero-expose').hidden = phase !== 'prep';
+  $('bolillero-program').hidden = !['ready','spinning'].includes(phase);
+  $('bolillero-count').textContent = count(list.length,'bolilla','bolillas');
+  $('bolillero-list').replaceChildren(...list.map(bolilla=>{
+    const entry = node('li');
+    entry.append(node('b',String(bolilla.number)),node('span',bolilla.title));
+    return entry;
+  }));
+  const shown = phase === 'choose' ? drawn.map(number=>list[number-1]) : phase === 'prep' ? [chosen] : [];
+  $('bolillero-drawn').hidden = !shown.length;
+  $('bolillero-drawn').replaceChildren(...shown.map(bolilla=>bolillaCard(bolilla,phase === 'choose')));
+  $('bolillero-prep').hidden = phase !== 'prep';
+  if (phase === 'prep') $('bolillero-topics').replaceChildren(...chosen.sources.map(source=>node('li',source.topic)));
+  $('round-label').textContent = {ready:'BOLILLERO',spinning:'GIRA EL BOLILLERO',choose:'ELEGÍ UNA BOLILLA',prep:'PREPARACIÓN'}[phase] || 'BOLILLERO';
+  $('scene-caption').textContent = {ready:'La mesa espera que gires el bolillero.',spinning:'La mesa mira girar el bolillero.',
+    choose:'Salieron dos bolillas.',prep:'Salió la bolilla '+chosen?.number+'.'}[phase] || '';
+}
+async function spinBolillero() {
+  const current = bolillero;
+  if (current?.phase !== 'ready') return;
+  stopSpeech();
+  current.drawn = drawBolillas(current.list.length,$('bolillero-two').checked && current.list.length > 1 ? 2 : 1);
+  current.phase = 'spinning';
+  current.skipped = new Promise(resolve=>{ current.skip = resolve; });
+  renderBolillero();
+  $('bolillero-skip').focus({preventScroll:true});
+  // Sin la mesa 3D, alcanza un instante de suspenso. Con movimiento reducido, la bolilla sale enseguida.
+  const animation = stage.bolillero ? stage.bolillero.draw(current.drawn) : pause(matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 700);
+  await Promise.race([animation,current.skipped,pause(20000)]);
+  if (current !== bolillero || current.phase !== 'spinning') return;
+  stage.bolillero?.skip();
+  revealBolillas(current);
+}
+$('bolillero-skip').onclick = ()=>{
+  stage.bolillero?.skip();
+  bolillero?.skip?.();
+};
+function revealBolillas(current) {
+  if (current.drawn.length < 2) {
+    chooseBolilla(current.drawn[0]);
+    return;
+  }
+  current.phase = 'choose';
+  renderBolillero();
+  speech = {ch:roster[stage.seats[0]],text:'Salieron la '+current.drawn[0]+' y la '+current.drawn[1]+'. Elegí cuál vas a exponer.'};
+  if (voice) speak();
+  $('bolillero-drawn').querySelector('button')?.focus({preventScroll:true});
+}
+function chooseBolilla(number) {
+  const current = bolillero;
+  if (!['spinning','choose'].includes(current?.phase)) return;
+  current.chosen = current.list[number-1];
+  current.phase = 'prep';
+  stage.bolillero?.keep(number);
+  const seconds = Number($('bolillero-prep-time').value) || 0;
+  renderBolillero();
+  speech = {ch:roster[stage.seats[0]],text:'Bolilla '+number+': '+current.chosen.title+'.'+(seconds ? ' Tenés '+prepText(seconds)+' para prepararte.' : '')};
+  if (!seconds) {
+    beginExposition();
+    return;
+  }
+  if (voice) speak();
+  current.prepEnd = performance.now()+seconds*1000;
+  tickPrep(current);
+  $('bolillero-expose').focus({preventScroll:true});
+}
+function tickPrep(current) {
+  clearTimeout(current.prepTimer);
+  if (current !== bolillero || current.phase !== 'prep') return;
+  const left = Math.max(0,Math.ceil((current.prepEnd-performance.now())/1000));
+  $('prep-clock').textContent = clockText(left);
+  $('round-label').textContent = 'PREPARACIÓN · '+clockText(left);
+  // Se terminó el tiempo: la mesa te da la palabra.
+  if (!left) {
+    beginExposition();
+    return;
+  }
+  current.prepTimer = setTimeout(()=>tickPrep(current),250);
+}
+function beginExposition() {
+  const current = bolillero;
+  if (current?.phase !== 'prep') return;
+  clearTimeout(current.prepTimer);
+  current.phase = 'exam';
+  stage.bolillero?.release();
+  startExam([],$('bolillero-expose'),{plan:()=>bolilleroQuestions(current.chosen),status:$('bolillero-status')});
+}
+$('bolillero-spin').onclick = spinBolillero;
+$('bolillero-expose').onclick = beginExposition;
+$('bolillero-exit').onclick = ()=>{
+  clearTimeout(bolillero?.prepTimer);
+  bolillero = null;
+  stopSpeech();
+  stage.active = -1;
+  show('setup','','','VISTA PREVIA');
+  $('title').focus({preventScroll:true});
+};
+
 renderRoster();
 renderVenues();
 renderMode();
 restoreNotes();
+loadBolilleroPrefs();
 updateMaterialControls();
 renderSaved();
+renderMateria();
 show('setup','','','VISTA PREVIA');
